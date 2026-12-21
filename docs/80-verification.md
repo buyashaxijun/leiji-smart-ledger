@@ -1,5 +1,12 @@
 # 验证记录
 
+## 2026-12-21 R13 测试环境与开发者工具
+
+- `git log -2 --oneline` → `a9dbe06`、`a6ced7e`。按本地 `output/r12-test-20261221/candidate.json` 复算 SHA256 → 404/404 一致，无额外文件。首批 4 个函数分别为 authAccount 19、activationService 6、agentCode 5、tenantSettings 4 个文件。均为本地文件数。
+- 19:45 `wechatide.cmd -c Codex cloud_env_list`、`cloud_fn_list --env <test>`、`cloud_db_read_struct --action listCollections --env <test>` → ok=true，test 环境可见，total=0，pager.Total=0。仅读元数据，未读取业务文档。环境与函数列表用 ok、list，函数数量取 total。结构查询另核 success、pager.Total。初始采集脚本字段不匹配，按实际响应调整后写入 `test-resources.json`。
+- `compile_wxml` 首次返回 10040，未找到副本窗口。`open_project_window --project <测试副本>` 成功后对入口、登录、身份选择、代理码、会员页、登录浮层、资料、开通和注册逐个执行 `compile_wxml` 与 `compile_wxss` → 18/18 返回 ok=true、success=true。`automation_runtime_info --action currentPage` → `pages/index/index`。
+- 本地 `output/r12-test-20261221/` 下的 `ide-compile.json`、`ide-compile-extra.json` 与 `login-preflight.json` 保存编译结果和首批源码清单。独立 C、云端写入、函数部署与回读、登录授权、真实会员状态、预览码、真机、扣款、实际消息均未执行。未改产品代码。
+
 ## 2026-12-21 R12 会员名称与 test 本地副本
 
 - `git ls-remote --exit-code origin refs/heads/main` → 文档交付前远端为 `52f07a99ba195d86e2d51698f426debbfe11c1c6`。`git rev-parse a6ced7e` → `a6ced7eab42941e0f95b47bfefec5be41c6b86ac`（R12 代码及专项测试）。

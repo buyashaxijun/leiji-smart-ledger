@@ -2,7 +2,7 @@
 
 [进度与授权](76-todo.md) · [R12 任务书](../tasks/r12-test-readiness-20261221.md) · [运行配置](migration/runtime-config.md) · [六种会员卡与支付变量](migration/r10-payment-checklist.md)
 
-2026-12-21 查询时，test 云函数列表为空。数据库、部署权限和消息路由均未核实。以下是操作顺序，云端写入、支付和真实通知需分别获准。
+2026-12-21 查询时，test 的云函数和数据库集合均为 0。部署权限、集合权限与消息路由仍待核实。以下是操作顺序，云端写入、支付和真实通知需分别获准。
 
 ## 第一步　确认打开的是测试副本
 
@@ -29,10 +29,19 @@ if ($LASTEXITCODE) { throw '解包失败' }
 
 ## 第二步　先验证登录和会员页
 
-- 核对独立复核结论、开发者权限和授权范围。首次部署前对照函数源码核齐集合与索引，包括 accounts、account_credentials、account_sessions、auth_throttle、auth_challenges、request_keys、users、tenant_settings、owner_entitlements、tenant_subscriptions、ledger_books 和 agent_codes。敏感集合仅管理端读写，核对 agent_codes.code 唯一索引。支付另按 [payment_orders 索引](migration/payment-orders-index.json) 建单号唯一索引与账户时间索引。
+核对独立复核结论、开发者权限和授权范围。[R13](../tasks/r13-test-login-20261221.md) 首批只走老板开通与会员状态。先按实际路径核查下表。创建前重新列出集合，已有同名集合须先检查权限和索引。所有敏感集合均须核实仅管理端读写，权限未确认前不要写入账号或测试资料。
+
+| 使用场景 | 对照的集合 | 核查重点 |
+| --- | --- | --- |
+| 账号登录与重试 | accounts、account_credentials、account_sessions、auth_throttle、request_keys | 账号、凭据、会话、限流与请求幂等 |
+| 成员与老板身份 | tenant_memberships、owner_entitlements、users | 成员关系、老板资格及旧业务用户映射 |
+| 老板开通与会员页 | tenant_settings、ledger_books、agent_codes、tenant_subscriptions | 核对 agent_codes.code 唯一索引，首次开通建立免费版订阅 |
+| 按功能核对 | account_device_grants、auth_challenges、activation_codes | 分别用于设备登录资格、验证码挑战、旧激活码兑换。核对会话恢复和撤销路径，普通老板开通不需要兑换旧激活码 |
+| 后续支付联调 | payment_orders | 按 [payment_orders 索引](migration/payment-orders-index.json) 核对单号唯一索引与账户时间索引 |
+
 - 管理员给 authAccount 显式配置 `R4_ENTRY_ENV_ID` 为 test 完整 ID。缺省值指向 cloud1，环境不匹配时登录会返回 `AUTH_FAILED`。核对 `R4_ENTRY_APP_ID`，独立生成 32 字节随机值，以 64 位十六进制在云端设置 `AE_REQUEST_HMAC_KEY`。按运行配置核对代理码所需变量。不要在聊天或日志粘贴密钥。
 - 每批先列出目标函数，备份已有云端源码和脱敏配置。新函数记录此前不存在。用微信开发者工具官方 CLI 显式指定测试副本和 test 完整 ID，逐个指定函数并在云端安装依赖。部署后重新下载，排除 node_modules，逐文件比对字节与 SHA256，核对状态、超时和环境。任一项不一致就停止。
-- 首批只验证 authAccount、activationService、agentCode、tenantSettings。使用独立测试账号登录、创建老板身份、打开代理码及会员页。核对免费版、初级会员、高级会员和已用人数。旧会员重新进入也须显示现名。记录当前额度和到期时间。未配齐依赖时先定位相应错误。
+- 首批只验证 authAccount、activationService、agentCode、tenantSettings。使用独立测试账号登录、创建老板身份、打开代理码及会员页。核对免费版、初级会员、高级会员和已用人数。旧会员重新进入也须显示现名。会员状态由 agentCode.planStatus 提供。支持支付的客户端还会尝试调用 paymentService.listMembershipCards，首批未部署该函数时可能提示“套餐暂时无法读取”。此时只验会员状态，不判为支付菜单通过。记录当前额度和到期时间。未配齐依赖时先定位相应错误。
 
 ## 第三步　验证沙箱发货
 
