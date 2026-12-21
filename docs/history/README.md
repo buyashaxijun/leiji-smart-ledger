@@ -18,6 +18,9 @@
 
 | 日期 | 大任务/大补丁 | 任务书与规范 | 补丁/提交 | 完成证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-21 | R12 会员名称兼容与 test 准备 | [R12](../../tasks/r12-test-readiness-20261221.md) | `a6ced7e` | [验证记录](../80-verification.md) | `LOCAL_DONE / COMMITTED / PARTIAL` |
+| 2026-12-21 | R11 初级会员、高级会员与到期提醒、用油估算 | [R11](../../tasks/r11-membership-reminders-20261221.md) | `52f07a9` | [验证记录](../80-verification.md) | `LOCAL_DONE / COMMITTED / UPLOADED / PARTIAL` |
+| 2026-12-20 | R10 账务修复与会员支付 | [R10](../../tasks/r10-ledger-payment-20261220.md) | `52f07a9` | [验证记录](../80-verification.md) | `LOCAL_DONE / COMMITTED / UPLOADED / PARTIAL` |
 | 2026-11-29 | R9 欠款结清并发快照修复 | [R9任务书](../../tasks/r9-debt-settle-race-20261129.md)、[技术设计](../10-tech-design.md) | `d5450c2` | [验证记录](../80-verification.md)、[HISTORY](../../HISTORY.md) | `LOCAL_DONE / COMMITTED / UPLOADED / DEPLOYED_MATCH / REAL_CLOUD_MVCC_NOT_RUN / DEVICE_NOT_RUN / C_NOT_RUN` |
 | 2026-11-29 | 公开仓库收口、R7公开证据与文档导航 | [README](../../README.md)、[文档深度目录](../README.md)、[R7证据包](../../output/public-showcase/r7-membership-payment-20261128/README.md)、[LICENSE](../../LICENSE) | `913325f` | [验证记录](../80-verification.md)、[HISTORY](../../HISTORY.md) | `LOCAL_DONE / COMMITTED / UPLOADED` |
 | 2026-11-28 | R8 订单账务完整性与提醒批处理 | [R8 任务书](../../tasks/r8-order-ledger-reminder-integrity-20261128.md)、[API-R8](../ui-redesign/v2.1/api-contracts.md) | `f70f6cb` | [验证记录](../80-verification.md)、[HISTORY](../../HISTORY.md) | `LOCAL_DONE / COMMITTED / UPLOADED / PARTIAL` |

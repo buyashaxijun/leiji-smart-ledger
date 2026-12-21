@@ -7,6 +7,9 @@
 
 | 任务 | 任务书 | 完成记录 |
 | --- | --- | --- |
+| R12 会员名称和测试环境准备 | [任务书](r12-test-readiness-20261221.md) | [验证记录](../docs/80-verification.md) |
+| R11 会员续费和用油估算 | [任务书](r11-membership-reminders-20261221.md) | [历史索引](../docs/history/README.md) |
+| R10 账务和支付 | [任务书](r10-ledger-payment-20261220.md) | [历史索引](../docs/history/README.md) |
 | R9 欠款结清并发快照修复 | [r9-debt-settle-race-20261129.md](r9-debt-settle-race-20261129.md) | [历史索引](../docs/history/README.md) |
 | R8 订单账务与提醒完整性 | [r8-order-ledger-reminder-integrity-20261128.md](r8-order-ledger-reminder-integrity-20261128.md) | [历史索引](../docs/history/README.md) |
 | R7 历史功能退役与会员虚拟支付 | [r7-history-retirement-membership-payment-20261128.md](r7-history-retirement-membership-payment-20261128.md) | [公开证据](../output/public-showcase/r7-membership-payment-20261128/README.md) |

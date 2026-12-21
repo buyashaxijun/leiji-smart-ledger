@@ -12,6 +12,12 @@
 - `output/` 中的运行产物默认不进入 Git；可复现命令、结论和不受忽略规则影响的说明必须写入 `docs/` 或 `tasks/`。
 - “已实现 / 已本地验证 / 已提交 / 已上传 / 已部署 / 真机通过”必须分别记录，不能互相替代。
 
+## 2026-12-21 · R10 至 R12 账务修复与会员沙箱准备
+
+- `52f07a9` 已推送。[R10](tasks/r10-ledger-payment-20261220.md) 修复回款、更正及删除保护，补强会员支付查单与发货。[R11](tasks/r11-membership-reminders-20261221.md) 增加两档六卡、到期提醒及用油估算。
+- `a6ced7e` [R12](tasks/r12-test-readiness-20261221.md) 统一历史记录在开通服务、会员页和代理码页的展示名称。初级会员和高级会员沿用原等级代码。独立副本仅供 test 联调。
+- [本地验证](docs/80-verification.md)与[云端操作顺序](docs/60-runbook.md)分别记录。这三轮没有新的部署回读、独立 C 或真机结论。
+
 ## 2026-11-29 · R9 欠款结清并发快照修复
 
 - 任务书：[tasks/r9-debt-settle-race-20261129.md](tasks/r9-debt-settle-race-20261129.md)；验证：[docs/80-verification.md](docs/80-verification.md)。

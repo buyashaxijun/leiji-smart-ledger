@@ -164,35 +164,38 @@ R8 完成单作废（2026-11-28）：`voidCompletedV2` 必须在同一事务内�
 
 ### 会员商品
 
-服务端目录固定，客户端不得传价格、天数、额度或openid：
+R11 起两档会员各有三种时长。由服务端按 `planCode` 和 `term` 确定金额、时长与额度。R12 对存量记录按已知等级代码显示现名，不更新历史名称字段。
 
-| planCode | 名称 | goodsPrice | 时长 | 活跃成员额度 |
-| --- | --- | ---: | ---: | ---: |
-| `premium` | 尊贵会员 | 5000分 | 30天 | 100 |
-| `supreme` | 至尊会员 | 10000分 | 30天 | 1000 |
+| 等级代码 | 名称 | month · 30 天 | quarter · 90 天 | year · 365 天 | 活跃成员上限 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `premium` | 初级会员 | 5000 分 | 13500 分 | 48000 分 | 100 |
+| `supreme` | 高级会员 | 10000 分 | 27000 分 | 96000 分 | 1000 |
+
+免费版代码为 `free`，上限 10 人。道具 ID 仅用于平台匹配，两张季卡的后缀 `_120` 不参与时长计算。完整名称和 ID 见[商品对照表](../../migration/r10-payment-checklist.md)。
 
 ### `paymentService`
 
-请求均需`schemaVersion:2`与短会话`sessionToken`。
+请求均需 `schemaVersion:2`、动作名和短会话 `sessionToken`。用户、租户与支付身份由服务端核实。客户端不得传入价格、天数、额度或收件人。
 
-- `createMembershipOrder`：`{planCode,loginCode,clientRequestId}`。服务端用`code2Session`取`session_key`并校验返回openid等于已验证会话openid；按服务端目录生成`signData`、`paySig=HMAC-SHA256(appKey,"requestVirtualPayment&"+signData)`、`signature=HMAC-SHA256(session_key,signData)`。返回`{orderId,outTradeNo,planCode,planName,amountCents,status,payData:{signData,mode:"short_series_goods",paySig,signature}}`。相同`clientRequestId`同套餐重放同一订单，改套餐`IDEMPOTENCY_CONFLICT`。
-- `queryMembershipOrder`：`{orderId}`。订单必须属于当前account且purpose为`membership_*`；调用`/xpay/query_order`，仅平台paid态（2/3/4）且订单号/金额匹配时发货。待支付只回`paid:false`，不授益。
-- 配置缺失：`PAYMENT_NOT_ENABLED`，订单零写入。目标套餐活跃成员额度低于当前使用量：`PLAN_CAPACITY_TOO_LOW`，订单零写入。
-- 普通10分钱`createOwnerTestOrder/queryTestOrder`仅为支付链路测试保留，不授予老板、会员或额度。
+- `listMembershipCards` 返回当前可售的 `cards`。开关关闭或商品配置不合格时，对应卡不进入列表。
+- `createMembershipOrder` 接收 `planCode, term, loginCode, clientRequestId`，旧请求省略周期时按月卡处理。服务端校验微信登录身份后构造支付参数，返回订单标识、档位、周期、分金额和状态。待付款订单带 `payData` 和可用的 `renewalTemplateId`。同一请求键改档位或周期会触发幂等冲突。配置缺失和容量不足分别返回 `PAYMENT_NOT_ENABLED` 与 `PLAN_CAPACITY_TOO_LOW`。
+- `queryMembershipOrder` 接收 `orderId`，已发货订单直接返回。未发货订单先核对付款人、环境、OfferID 和商品。主动查单仅在平台状态为 2，且单号、金额、实付、微信订单号和订单类型校验通过后发货。状态 3、4 不靠主动查单补发。
+- `subscribeRenewalReminder` 仅接收本人订单号与模板 ID。可在发货前后登记，登记不授予权益。定时器只领取已发货、仍为最新订阅、老板权限有效且在目标日期内的订单。
+- 旧 0.10 元测试接口不授予会员、老板或成员额度。
 
 ### 发货与回调
 
-`paymentCallback`处理`xpay_goods_deliver_notify`。回调载荷只用于定位订单和提供商品/数量线索，服务端必须再调`/xpay/query_order`，校验`order_id`、订单额和已支付状态；商品ID与数量再对照原订单。前端success、单独回调和未查单记录均不能授益。
+`paymentCallback`处理`xpay_goods_deliver_notify`。回调载荷只用于定位订单和提供商品/数量线索，服务端必须再调`/xpay/query_order`，核对订单号、实付、订单金额、微信订单号和订单类型。发货通知路径允许平台状态 2 或 3，商品 ID、付款人和数量须与原订单匹配。前端success、单独回调和未查单记录均不能授益。
 
 同一订单以`appliedAt`和幂等checkpoint只发一次权益；重复通知成功返回。查单兜底与推送并发只能一次扣加有效期、一次增加usage/scope版本。回调处理失败必须返回非成功，让微信重试。旧CloudPay测试回调缺`returnCode/resultCode`、商户号不匹配、金额/openid不匹配时失败关闭。
 
 ### 权益计算
 
-有效付费期内的同等级续费从`periodEndAt`再加30天；付费期内升级立即采用新等级/额度，保留剩余天数并再加30天；过期或免费版从当前服务端时间起算30天。当前活跃成员数大于目标额度时禁止降级。到期由`effectiveSubscription`回落到免费版10人额度；已有成员不删除，只阻止继续新增。`tenant_subscriptions`只由云函数管理，前端不可读写。
+同档会员可在到期前任意时间续费。服务端确认发货时，若原会员仍有效，从原截止时间顺延所购天数。若已到达截止时刻，按新购从确认时间起算。换档当前沿用剩余时长，立即采用目标额度，活跃人数超过目标额度时拒绝降档。到期后有效等级回落免费版，不删除已有成员。前端仅展示云端返回的权益。
 
 ### 客户端边界
 
-会员页仅在`SDKVersion>=2.19.2`（或`wx.canIUse("requestVirtualPayment")`）时可用；iOS还要求微信`>=8.0.68`并已开通IAP。调用顺序固定为`wx.login→createMembershipOrder→wx.requestVirtualPayment→queryMembershipOrder`。支付取消为零查单；平台未配置不拉起支付；查单pending显示“到账确认中”，不得本地改会员等级。
+会员页先读取套餐和等级，用户点击后依次获取登录凭证、建单、核对返回档位和金额、保存待确认订单、发起微信虚拟支付。支付成功回调内可申请一次到期提醒，拒绝或登记失败不影响查单。取消支付清理待确认订单。未确认时先查原订单，避免重复付款。发货后刷新云端等级。到期日前第 3 天按北京时间提醒一次，不自动扣款。
 
 ## API-05 账本与导出
 

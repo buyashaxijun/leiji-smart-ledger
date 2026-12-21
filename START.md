@@ -9,17 +9,19 @@
 - 目录：`C:\Users\180423\WeChatProjects\miniprogram-9`
 - 默认分支：`main`
 - AppID：`wx18411c8100c8cf95`
-- 云环境：`cloud1-d0g54l5o1508c879f`
+- 正式业务库为 `cloud1`，沙箱联调用独立的 `test`。项目根目录默认连接正式业务库。
 - 技术栈：微信小程序原生 + 微信云开发
 
 ## 当前轮次
 
-- 轮次：R7 历史功能退役、12组并发/边界回归与会员虚拟支付
-- 任务书：[tasks/r7-history-retirement-membership-payment-20261128.md](tasks/r7-history-retirement-membership-payment-20261128.md)
-- 状态：R8 本地实现与回归已完成；R7 五函数部署回读和官方预览已完成；真实扣款/IAP/推送/真机仍`NOT_RUN`
-- 部署：`paymentService`、`paymentCallback`、`serviceList`、`shiftList`、`ledgerList`均`Active/Nodejs16.13/timeout=3`，回读`19/19 MATCH`
-- 预览：[R7 历史二维码](output/public-showcase/r7-membership-payment-20261128/preview.jpg)，包`1,213,625B`
-- 证据：[R7 公开证据包](output/public-showcase/r7-membership-payment-20261128/README.md)｜[部署回读](output/public-showcase/r7-membership-payment-20261128/readback-comparison.json)
+2026-12-21，R10 账务修复与 R11 会员支付已合入 `main`，代码基线为 `52f07a9`。R12 覆盖会员名称兼容和测试环境准备。云开发控制台能看到两个环境，test 首次查询时没有云函数。切换控制台选项不会修改小程序的连接目标。
+
+| 想做什么 | 入口 |
+| --- | --- |
+| 查看进度和未验证项 | [唯一待办](docs/76-todo.md) · [验证记录](docs/80-verification.md) |
+| 配置独立测试环境 | [操作手册](docs/60-runbook.md) · [本轮范围](tasks/r12-test-readiness-20261221.md) |
+| 对照道具、模板和发货 | [支付清单](docs/migration/r10-payment-checklist.md) · [接口契约](docs/ui-redesign/v2/api-contracts.md) |
+| 查历史部署 | [R7 公开证据](output/public-showcase/r7-membership-payment-20261128/README.md) · [历史索引](HISTORY.md) |
 
 ## 必读
 
@@ -35,7 +37,9 @@
 - 客户按 `tenant_id + _openid` 归并；参考油价写回兼容客户行。
 - 当前欠款按同 openid 欠款合计减结清合计；历史订单原始欠款不回写。
 - 账单更正立即生效并留痕；用途只改业务标签，不改订单/客户/source_type 关联。
-- 余量用最近 5 个有效完成订单估算；第 5 单后第 14 天才开放微信提醒设置。
+- 用油申报和个人用油页显示近 5 个有效完成订单的估算值。微信低油提醒显示“暂不开放”。
+- 初级会员（premium）上限 100 人，高级会员（supreme）上限 1000 人。月卡、季卡、年卡分别为 30、90、365 天。
+- 同档到期前可随时续费，到期时起按新购。支付成功后可申请一次到期前 3 天的微信提醒，无自动扣款。
 - 夜间模式维持单一开关：关闭为浅色、打开为深色；“跟随系统”三态方案已按需求方决定撤回。
 - 代理码只用于识别和分享，不进入代理名称；切换使用身份后，顶部品牌和各业务页仍只显示真实名称或安全占位。
 - 品牌统一为“磊记”，区域代理仍为“磊城”；可发布源码与现行文档不再使用旧品牌名。
@@ -52,8 +56,4 @@
 
 ## 下一步
 
-- 在微信公众平台开通虚拟支付，创建并发布两个会员道具，配置发货推送和iOS IAP；AppSecret/AppKey只写入`paymentService`、`paymentCallback`云函数环境变量，禁止写入代码或聊天。
-- 完成一笔测试环境小额真单：支付→发货推送/查单→会员生效→额度变化→对账；随后补Android/iPhone真机证据。
-- 提供并配置已审核的 `OIL_REMINDER_TEMPLATE_ID` 到 `oilRecord` 与 `oilReminder`，再做真实订阅消息发送验证。
-- 扫码完成 Android/iPhone 真机业务复测，重点检查切换使用身份后的代理名称、单一夜间开关、客户列表贴边、三胶囊、资料折叠、账单图片与五次订单提醒。
-- 独立 C、Git 提交和正式发布仍分别待授权，均 `NOT_RUN`。
+按[沙箱操作手册](docs/60-runbook.md)先核对 test 的环境指向、登录和老板身份，再联调初级会员月卡。先保留支付和消息开关关闭。历史二维码、旧回读结果和本地测试不代表本轮已上线。

@@ -1,5 +1,12 @@
 # 技术方案（含数据模型与云函数契约）
 
+## 2026-12-21 会员、提醒和账务更新
+
+- `premium` 显示初级会员，`supreme` 显示高级会员。存量订阅按等级代码映射，历史数据不改写。固定时长与两条发货路径见[会员契约](ui-redesign/v2/api-contracts.md#会员商品)。
+- `payment_orders` 通过 `term` 区分月卡、季卡和年卡。发货更新 `membershipEndsAt`，订阅保存 `lastOrderId`。会员提醒按当前订单领取，续费后跳过旧订单。配置见[支付清单](migration/r10-payment-checklist.md)。
+- `oilRecord.mySummary` 可选布尔字段 `includeOilEstimate`。仅在请求时附带本人同租户余量摘要。估算失败不改变欠款计算。个人用油页和申报页均展示估算，低油订阅暂不开放。
+- 结清按欠款修订号区分回款，关联订单和结清主账禁止通用删除。单客汇总限制租户和客户，满 1000 组时分页重算。见[R10 任务书](../tasks/r10-ledger-payment-20261220.md)。
+
 > **AE-X01 本地交接登记（2026-11-03）**：X01本地复验报告（本地未公开证据：`output/account-entry-20261029/X/X01/rework-r1/report.md`）完成联合候选、48个产品ID谱系、25条命令和双selfcheck；507源内容摘要`05b5ec30…`，产品源码改动0，仅A01键盘测试夹具适配已接收A02页面。X01-R1后命令全绿，`AE-X01-XR01`关闭为本地测试迁移。部署包/配置矩阵和真机路线见交接（本地未公开证据：`output/account-entry-20261029/X/X01/rework-r1/deployment-config-matrix.json`）/路线（本地未公开证据：`output/account-entry-20261029/X/X01/rework-r1/device-handoff.md`）。真实云、部署MATCH、真实短信/HMAC/条款、微信W、Android/iPhone和独立C仍未验；用户预览`PENDING_USER`。本条仅登记本地实现与交接，不是生产放行。
 
 > **AE-20261029-v1 账号入口增量（2026-10-29）**：需求方确认[身份记忆、统一注册与账号安全计划](../tasks/account-entry-20261029/implementation-plan.md)，[准确接口](../tasks/account-entry-20261029/api-contracts.md)扩展现有authAccount：普通用户名密码注册、三方式新用户统一必填用户名密码资料、账号级口令和改密换绑。保留onboardingRevision=1，新增注册完成闸门；旧账号不强制重注册，不按昵称授权。替换R4无独立注册入口等明确冲突项，其余权限/资料/可信来源约束保留。本轮仅X00规范与交接，[准确写集](../tasks/account-entry-20261029/file-ownership.json)源码锁关闭；A完整前端/B后端按六包顺序由需求方转交。旧C仍用户停止/未接收，不冒用旧签名或称本轮独审通过。当前状态只看76，未实施/部署/云写。
@@ -955,8 +962,6 @@ images/nav/user.png      images/nav/user-active.png      # 用户
 - 账单用途：订单账可更正业务用途与备注图片，不改变订单、客户、租户、账本和`source_type`。用途集合由`utils/config.js`单源维护。
 - 备注图片：`remarkFileIds`最多5项，只接受本环境`cloud://`文件ID；保存后写`ledger_revisions`、源记录修改记录和统计失效。
 - 用油估算：最近5个有效完成订单，容量取5单最大升数，日均取第2至第5单加油量/首末单天数，当前余量按时推减；少于5单或跨度不足返回不可估算。
-- 提醒节点：第5单后第14个上海自然日；前端先提示、用户主动操作后才请求微信一次性订阅；服务端`oilReminder`每日09:00扫描，同一`latestOrderId`只发一次。
-- 提醒失败关闭：缺`OIL_REMINDER_TEMPLATE_ID`、模板字段不匹配或业务集合缺失时不得假发送；状态写入`oil_reminder_profiles`供下次进入展示。
-- 服务端集合：`oil_reminder_profiles`仅管理端读写（ACL`ADMINONLY`），由云函数访问。
+- R11 已关闭旧低油提醒。用油页不调用订阅授权，油量定时器及订阅写入默认关闭。保留旧资料集合 `oil_reminder_profiles` 的仅管理端权限，不清理历史数据。
 - 夜间模式：仅`light/dark`单一开关；历史`system`值读取时按`light`处理，不再监听`wx.onThemeChange`；偏好按账号版本CAS保存，不跨账号继承。
 - 分享：老板默认路径`/pages/index/index?c=<publicAgentCode>`；公开代理码只作预填，不授予绑定或业务权限。

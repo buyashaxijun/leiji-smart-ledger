@@ -63,7 +63,7 @@
 
 ### 运维与发布
 
-1. [运行手册](60-runbook.md)
+1. [沙箱与运行手册](60-runbook.md) · [六种会员卡、发货与消息配置](migration/r10-payment-checklist.md)
 2. [风险与合规](20-risk-compliance.md)
 3. [验证记录](80-verification.md)
 4. [隐私政策](privacy/privacy-policy-formal-20261104.md)
@@ -145,6 +145,7 @@
 | [源清单](migration/source-manifest-20261108.json) | 迁移源文件清单 |
 | [目标清单](migration/target-manifest-20261108.json) | 迁移目标文件清单 |
 | [云端证据](migration/cloud-evidence-20261108.json) | 迁移期云状态快照 |
+| [会员支付联调](migration/r10-payment-checklist.md) | 初级会员、高级会员、商品映射、付款确认和到期提醒 |
 | [支付订单索引](migration/payment-orders-index.json) | 支付集合索引配置 |
 | [隐私政策](privacy/privacy-policy-formal-20261104.md) | 正式隐私文本 |
 | [服务条款](legal/service-terms-formal-20261104.md) | 正式服务条款 |
@@ -168,6 +169,10 @@
 
 最近任务：
 
+- [R12 会员名称与沙箱准备](../tasks/r12-test-readiness-20261221.md)
+- [R11 会员续费与用油估算](../tasks/r11-membership-reminders-20261221.md)
+- [R10 账务修复与支付](../tasks/r10-ledger-payment-20261220.md)
+- [R9 欠款结清](../tasks/r9-debt-settle-race-20261129.md)
 - [R8 订单账务与提醒完整性](../tasks/r8-order-ledger-reminder-integrity-20261128.md)
 - [R7 功能退役与会员虚拟支付](../tasks/r7-history-retirement-membership-payment-20261128.md)
 - [R6 导出日期区间与图表](../tasks/r6-export-range-chart-20261127.md)

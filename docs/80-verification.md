@@ -1,5 +1,15 @@
 # 验证记录
 
+## 2026-12-21 R12 会员名称与 test 本地副本
+
+- `git ls-remote --exit-code origin refs/heads/main` → 文档交付前远端为 `52f07a99ba195d86e2d51698f426debbfe11c1c6`。`git rev-parse a6ced7e` → `a6ced7eab42941e0f95b47bfefec5be41c6b86ac`（R12 代码及专项测试）。
+- 官方 `cli.bat cloud env list` 和 `cli.bat cloud functions list` 指定项目 9 与 test 只读复查 → 两环境均可见，test 未列出函数。未读取密钥，未核对数据库、云端变量和写入权限。
+- `node tools/local-test/jade-v2-1/run-r6-agent-plan.js`、`node tools/local-test/jade-v2-1/run-r7-plan-page.js` → 修复前分别收到历史名称，预期初级会员、免费版。修复后各 9 PASS、0 FAIL。覆盖三个等级、旧接口结果和不回写历史名称。
+- `node tools/local-test/run-cases.js` → 44/0，`run-features.js` → 25/0，`run-pages.js` → 203/0，`jade-v2-1/run-membership-payment.js` → 25/0。合计 27 套均退出 0，含正常流 180/180。完整命令入口和结果见本地 `output/r12-test-20261221/test-results.json`。
+- 分别用 `powershell`、`pwsh` 执行 `-NoProfile -ExecutionPolicy Bypass -File tools/selfcheck.ps1` → 均退出 0，FAIL=0，WARN=2。两项为未找到对应样式的类名和未识别页面调用的接口。日志见本地 `output/r12-test-20261221/original-*.log`。
+- `git -c core.autocrlf=false archive` 导出 `a6ced7e` 指定文件，按[手册](60-runbook.md)修改测试副本 → 404 文件，2296609 字节，39 个页面 JS 与 WXML 均存在。JS 语法和 JSON 解析通过。逐文件比对 Git 对象，仅 project.config.json、utils/config.js、cloudbaserc.json 有差异。AppID 一致，前端和部署配置均为 test，六函数，无定时器，未包含本地 request-proof-key.js。逐文件 SHA256 见本地 `output/r12-test-20261221/candidate.json`。
+- `node tools/check-markdown-links.cjs` → MARKDOWN_LINKS_OK，断链 0。独立 C、微信编译和预览、云端写入与部署回读、沙箱或现网付款、真实提醒、双端真机和发布均未执行。
+
 ## 2026-12-21 R11 会员与用油提醒
 
 - 15:56 新环境复查。官方 cli.bat cloud env list --project <项目9> 退出 0，同时列出 cloud1、test。对返回的 test 环境 ID 执行 cli.bat cloud functions list，退出 0，无函数名。未变更默认环境、云配置、数据库或消息推送。

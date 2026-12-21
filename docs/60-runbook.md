@@ -1,17 +1,49 @@
-# 从零到跑通 · 操作手册
+# 磊记项目 9 · 从空白 test 环境到会员沙箱验收
 
-> **2026-11-28 当前覆盖**：当前唯一项目是`C:\Users\180423\WeChatProjects\miniprogram-9`，AppID`wx18411c8100c8cf95`，环境`cloud1-d0g54l5o1508c879f`。本文下方凡写`miniprogram-7`、旧AppID或旧环境，均只作历史步骤；实际部署请用项目9路径和上述环境。
->
-> R7五函数增量部署命令模板：
-> `cli.bat cloud functions deploy --env cloud1-d0g54l5o1508c879f --names paymentService paymentCallback serviceList shiftList ledgerList --remote-npm-install --project C:\Users\180423\WeChatProjects\miniprogram-9`
->
-> 会员虚拟支付不是普通CloudPay：需先开通微信虚拟支付、创建两个商品、配置`xpay_goods_deliver_notify`和iOS IAP，再把OfferID/AppKey/AppSecret/商品ID写入云函数环境变量。完整变量见[运行配置](migration/runtime-config.md)；未配置时固定返回`PAYMENT_NOT_ENABLED`，不得用10分钱测试单冒充会员购买。
+[进度与授权](76-todo.md) · [R12 任务书](../tasks/r12-test-readiness-20261221.md) · [运行配置](migration/runtime-config.md) · [六种会员卡与支付变量](migration/r10-payment-checklist.md)
 
-> **这份文档只讲"你必须亲自动手的事"。** 凡是 AI 能做的，已经做完了。
-> 你现在的状态：代码和文档都在仓库里，离线自检全绿，但**没编译过、没部署过、没跑过一条用例**。
-> 预计总耗时：**约 1 小时**（不含等审核）。做完 1~9 步，你就有一个真能跑的小程序。
+2026-12-21 查询时，test 云函数列表为空。数据库、部署权限和消息路由均未核实。以下是操作顺序，云端写入、支付和真实通知需分别获准。
 
----
+## 第一步　确认打开的是测试副本
+
+1. 项目 9 根目录默认连接正式业务库 cloud1。导入本地 `output/r12-test-20261221/project`，核对项目名 `leicheng-ledger-migration-test` 和 AppID `wx18411c8100c8cf95`。不要直接使用根目录或未改配置的归档包。
+2. 控制台选 test，复制完整环境 ID。比对副本 `utils/config.js` 的 cloudEnv、`cloudbaserc.json` 的 envId 和官方 CLI 的目标环境。三者必须相同。当前副本只带下列六个函数，未包含定时器或完整业务后台。
+3. 本地 `output/r12-test-20261221/candidate.json` 记录文件大小及 SHA256。副本只用于本轮联调，代码更新后重新生成。禁止复制正式库数据、密钥或本地私有配置。
+
+### 新拉取仓库时如何重建副本
+
+`output/` 不进 Git。若本地没有副本，在项目 9 根目录用 PowerShell 导出以下范围。选一个新的空目录，保留已有证据。以下命令只导出源文件，导出的初始配置仍指向 cloud1。
+
+~~~powershell
+$target = 'output/r12-rebuild/project'
+if (Test-Path -LiteralPath $target) { throw '目标目录已存在，请换用新的空目录' }
+New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
+$archive = 'output/r12-rebuild/source-cloud1-defaults.tar'
+git -c core.autocrlf=false archive --format=tar -o $archive a6ced7e -- app.js app.json app.wxss cloudbaserc.json project.config.json sitemap.json images licenses components pages styles utils cloudfunctions/authAccount cloudfunctions/activationService cloudfunctions/agentCode cloudfunctions/tenantSettings cloudfunctions/paymentCallback cloudfunctions/paymentService
+if ($LASTEXITCODE) { throw '导出失败' }
+tar.exe -xf $archive -C $target
+if ($LASTEXITCODE) { throw '解包失败' }
+~~~
+
+只改副本内三份文件。将 `project.config.json` 的 projectname 设为 `leicheng-ledger-migration-test`。把 `utils/config.js` 的 cloudEnv 和 `cloudbaserc.json` 的 envId 都改为控制台复制的 test 完整 ID。将 functions 列表限定为导出的六个目录，每项只保留 name、timeout（20 秒）、installDependency（true）。保留云函数内正式库保护逻辑，按下一节单独设置登录环境。导入前逐项复核。
+
+## 第二步　先验证登录和会员页
+
+- 核对独立复核结论、开发者权限和授权范围。首次部署前对照函数源码核齐集合与索引，包括 accounts、account_credentials、account_sessions、auth_throttle、auth_challenges、request_keys、users、tenant_settings、owner_entitlements、tenant_subscriptions、ledger_books 和 agent_codes。敏感集合仅管理端读写，核对 agent_codes.code 唯一索引。支付另按 [payment_orders 索引](migration/payment-orders-index.json) 建单号唯一索引与账户时间索引。
+- 管理员给 authAccount 显式配置 `R4_ENTRY_ENV_ID` 为 test 完整 ID。缺省值指向 cloud1，环境不匹配时登录会返回 `AUTH_FAILED`。核对 `R4_ENTRY_APP_ID`，独立生成 32 字节随机值，以 64 位十六进制在云端设置 `AE_REQUEST_HMAC_KEY`。按运行配置核对代理码所需变量。不要在聊天或日志粘贴密钥。
+- 每批先列出目标函数，备份已有云端源码和脱敏配置。新函数记录此前不存在。用微信开发者工具官方 CLI 显式指定测试副本和 test 完整 ID，逐个指定函数并在云端安装依赖。部署后重新下载，排除 node_modules，逐文件比对字节与 SHA256，核对状态、超时和环境。任一项不一致就停止。
+- 首批只验证 authAccount、activationService、agentCode、tenantSettings。使用独立测试账号登录、创建老板身份、打开代理码及会员页。核对免费版、初级会员、高级会员和已用人数。旧会员重新进入也须显示现名。记录当前额度和到期时间。未配齐依赖时先定位相应错误。
+
+## 第三步　验证沙箱发货
+
+1. 按[支付清单](migration/r10-payment-checklist.md)先准备 paymentCallback，再准备 paymentService。两端显式配置 `VIRTUAL_PAY_ENV=1` 和同一套沙箱密钥。选择 test 不会自动切换支付环境。核实 `xpay_goods_deliver_notify` 能独立送达测试回调，不能覆盖现网路由。路由无法隔离时停止。
+2. 初始保持 `MEMBERSHIP_PAYMENT_ENABLED`、`MEMBERSHIP_LONG_CARDS_ENABLED`、`PAYMENT_ENABLED`、`MEMBERSHIP_REMINDER_ENABLED` 为 0，`VIRTUAL_PAY_QUERY_ENABLED=1`。先验证无法新建付费单。明确测试对象和权限后，仅在 test 按授权开启会员新单。
+3. 首笔沙箱选初级会员月卡，核对 5000 分、30 天、100 人。查订单、回调、到账和重进页面，重复通知与查单只能发放一次。取消或未确认时不能加权益。若出现真实扣款提示，立即停止。两档季卡的 ID 后缀 `_120` 不参与计算，均发 90 天。年卡均发 365 天。
+4. 另行验证到期提醒。每次支付成功时申请一次授权，拒绝不影响到账。到期日前第 3 天按北京时间处理。核齐模板 ID、权限、索引和定时器后再单独部署 membershipReminder。用油仅展示估算，`OIL_REMINDER_ENABLED` 保持 0。测试完成后关闭新单，未决订单继续保留查单和回调。
+
+## 历史手册
+
+以下保留早期项目、环境和命令以便追溯。不要直接执行旧部署、初始化、清库或支付步骤。
 
 ## 0. 你手上有什么（先看一眼，心里有底）
 

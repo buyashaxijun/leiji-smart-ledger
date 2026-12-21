@@ -1,18 +1,26 @@
 # 唯一待办清单
 
+## 2026-12-21 R12 下一步先跑通 test 登录
+
+[任务书](../tasks/r12-test-readiness-20261221.md) · [操作手册](60-runbook.md) · [六种卡配置](migration/r10-payment-checklist.md) · [验证记录](80-verification.md)
+
+- [x] R10、R11 已推送 `52f07a9`。R12 `a6ced7e` 修复开通服务、会员页、代理码页沿用历史名称的问题。免费版、初级会员、高级会员按代码显示，未修改老订单和数据库。独立测试副本已在本地核对。
+- [ ] **第一步**　独立 C 复核后核实 test 部署权限和环境有效期，取得测试环境写入授权。核对集合、权限、索引及登录配置，备份并部署回读 authAccount、activationService、agentCode、tenantSettings。编译测试副本，验证测试老板能登录并打开会员页，保持新单关闭。
+- [ ] **第二步**　已签虚拟支付协议。核对六个开发版道具最终 ID、审核状态、沙箱密钥、OfferID、隔离发货路由和超时。按授权在 test 依次部署回读 paymentCallback、paymentService。获准后用初级会员月卡测 30 天、100 人、重复通知、查单和中断重进。换档剩余时长规则确认前不开长卡。
+- [ ] **第三步**　模板字段已知，核对实际模板 ID、权限、索引与定时器。另验 membershipReminder 到期前三天只发一次。用油仅估算，核对 oilRecord、oilReminder 版本与云上旧任务。暂不接邮件。
+- [ ] **正式环境另验**　核实类目、资质、备案、隐私、短信、平台路径、苹果 IAP、退款和未到账处理。按授权备份、部署与逐文件回读。Android、iPhone、真实扣款、真实通知和发布均未验收。
+- [ ] **账务另验**　核实 userList、ledgerList、oilRecord、R8 oilRequest 与 oilReminder 云端版本，获准后备份、部署、回读及真云并发测试。另获只读核账授权后查历史回款、累计与主账差异。
+
 ## 2026-12-21 R11 会员续费与用油估算
 
 [任务书](../tasks/r11-membership-reminders-20261221.md) · [六种卡和提醒配置](migration/r10-payment-checklist.md) · [验证记录](80-verification.md)
 
 - [x] 本地用油申报与个人用油页展示近 5 次有效订单估算。微信低油提醒暂不开放。旧油量授权写入和推送默认关闭。
-- [x] 会员改为初级和高级，到期前同档不限时续费，到期瞬间起按新购。每次支付成功后可申请一次提醒，目标日期为到期日前第 3 天。未部署或发送。
+- [x] 会员改为初级会员和高级会员，到期前同档不限时续费，到期瞬间起按新购。每次支付成功后可申请一次提醒，目标日期为到期日前第 3 天。未部署或发送。
 - [x] 开发版本截图六个道具 ID 和价格已核对，均未发布。需求方确认两档季卡为 90 天，原价格不变。云端配置未核实。
 - [x] 需求方确认季卡图片已修改。基础配置截图的 AppID 与项目匹配，OfferID 已记入本地核对单 `output/r11-20261221/sandbox-settings.txt`。未读取密钥。
 - [x] 2026-12-21 官方 CLI 只读核对正式环境 cloud1。paymentService、paymentCallback 在列，未见 membershipReminder。未核对线上版本或部署权限。
 - [x] 新建的 test 和 cloud1 已在官方 CLI 分别列出。test 的函数列表为空。当前前端默认环境和部署默认环境仍是 cloud1。
-- [ ] 核实测试环境部署权限、测试包环境、最终道具 ID 和发货路由。平台路径、苹果 IAP 截图均为关闭。正式业务库拒绝沙箱发货，未上线实测。
-- [ ] 已知 short_thing1、time2、thing3，仍需核对实际模板 ID、审核、换档剩余时间、云端开关、管理端权限和定时器。暂不接邮件。
-- [ ] 在 R10 基础上另验 activationService、agentCode、oilRecord、oilReminder、paymentService、paymentCallback 及新增 membershipReminder，核对云端旧任务。独立 C、微信编译、云端部署回读、支付和订阅消息真机验证均未执行。
 
 ## 2026-12-20 R10 账务与会员支付
 
@@ -20,9 +28,6 @@
 
 - [x] 本地 AUD-01 回款按欠款修订号独立记账，AUD-02 两种删除入口保护订单与回款，AUD-03 单客结清限定租户和客户，满 1000 组时分页重算。三项均有专项回归。
 - [x] 本地会员虚拟支付补强，R5 旧测试改为行为验证。24 套离线测试通过。未部署、未发布。本次修改后不得沿用 11 月 29 日 R9 的 24 份回读结果。
-- [ ] 需求方已确认签署小程序虚拟支付协议。核实功能开通、两档道具、OfferID、云端密钥、发货路由、函数超时、iOS IAP、退款及未到账处理，未获实测授权前保持新单关闭。
-- [ ] 核实开发者账号权限，独立 C 复核后按授权备份、部署和回读 userList、ledgerList、paymentCallback、paymentService。单独核对 R8 oilRequest 和 oilReminder 版本。真云并发、微信编译、双端真机与真实收款未验。
-- [ ] 获得只读核账授权后查历史回款、累计及主账差异。短信、合规、备案、隐私和正式发布条件仍须核实。
 
 > **当前项目：`C:\Users\180423\WeChatProjects\miniprogram-9`。** 后续源码、测试、预览、云函数部署和验收都以项目 9 为准；`miniprogram-7` 仅保留为历史与迁移来源。
 
