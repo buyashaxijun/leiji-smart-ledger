@@ -1,5 +1,13 @@
 # 验证记录
 
+## 2026-12-21 R14 老板登录进入账面
+
+- 复现记录在 `output/r14-owner-20261221/`。R6-N01、R14-N01 修复前跳到代理码。R14-N02 至 N07 覆盖切换失败、冷启动、迟到响应、登录失效和身份待确认。见 `before.log`、`cold-before.log`、`expired-before.log` 和 `test-r4-entry-pages.log`。
+- 12 月 22 日复验提交 `9af00f3` 对应的代码。用干净归档叠加本轮文件，运行 `node tools/local-test/` 下的 run-cases.js、run-features.js、run-pages.js，分别通过 44、25、203 项。其下 jade-v2-1 的 R4 登录页、R5 登录、账号页面、R6 会员、R7 会员页、身份刷新分别通过 17、11、26、9、9、25 项。共 369 项，失败 0。原版 `tools/selfcheck.ps1` 在 PowerShell 5.1 和 7 均退出 0，FAIL=0、WARN=1，警告为静态扫描未识别到部分云函数调用。日志见 `test-*.log`。
+- 复核报告 `output/r14-owner-20261221/review.md` 共 3264 字节，SHA256 `357178B06E7FB6BA8DECAA8EC13F6D82EB92D6AD9AFDB2393E692415E64DC8E3`。独立子代理复测入口 17/17、账号页面 26/26，核对冷启动、身份失效、切换和代理码出口。
+- 核对 R13 测试副本指向 test，备份并同步 5 个前端文件，回读 SHA256 5/5 MATCH。见 `before-final/` 和 `final-sync.json`。早前微信开发者工具授权超时，恢复后用 `wechatide.cmd` 对开通、代理码、账面、用户四页分别执行 compile_wxml 和 compile_wxss，8/8 通过。模拟器当前页为 `pages/index/index`。见 `compile-verified.json`。
+- 本轮未执行真人登录、手机号授权、双端真机测试、支付、写库、云部署或发布。四页编译不验证在线数据加载。test 首批四函数不含账面和用户列表依赖的 ledgerBook、ledgerList、userList。
+
 ## 2026-12-21 R13 test 部署与依赖修复
 
 - 需求方授权仅 test 部署，并指定独立子代理复核。首轮报告 `output/r12-test-20261221/C/test-login-review.md` 共 5498 字节，SHA256 `82D4B58F74C15658B54B5962CB56B1A63D479A538D561B4DCC27D0CC9EC27CF2`。修复复核 `output/r13-test-20261221/C/review-fix.md` 共 2257 字节，SHA256 `345B03011ED7B0729D9E057B1C62886FC45A9FCC6BADF86CC22EC2E4BBDAA1D1`。均已核对。旧付费会员已到期时，经替身复现 bootstrapOwner 返回初级会员 100 人，planStatus 返回免费版 10 人。未证明实际越权。
