@@ -112,11 +112,12 @@ async function run() {
       for (const [k,v] of env) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     }
   });
-  await test('R6 owner entry bootstraps free agent and routes directly to stable code page', async () => {
+  await test('R14 owner keeps free bootstrap and uses the standard landing route', async () => {
     const fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../../..');
     const source = fs.readFileSync(path.join(root, 'utils/session-state.js'), 'utf8');
     assert(source.includes("action: 'bootstrapOwner'"));
-    assert(source.includes("'/pages/admin/agent-code/agent-code?setup=1'"));
+    assert(!source.includes('/pages/admin/agent-code/agent-code'));
+    assert(!fs.readFileSync(path.join(root,'pages/account/activation/activation.js'),'utf8').includes('/pages/admin/agent-code/agent-code'));
     assert(source.includes("current.routeState === 'needsActivation'"));
     assert(source.includes('async function bootstrapEntryOwner'));
   });

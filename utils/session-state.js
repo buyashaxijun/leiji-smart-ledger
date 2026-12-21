@@ -1276,8 +1276,6 @@ function entryProfilePending(a) {
     && ['registerAccount', 'chooseIdentity', 'customerProfile', 'ownerProfile'].includes(a.nextStep);
 }
 
-function ownerAgentCodeUrl() { return '/pages/admin/agent-code/agent-code?setup=1'; }
-
 async function bootstrapEntryOwner(current) {
   if (!current || current.nextIdentity !== 'owner' || !current.contextToken) throw authError('ONBOARDING_REQUIRED', '老板身份尚未就绪');
   const data = await require('./cloud').call('activationService', {
@@ -1296,7 +1294,7 @@ async function bootstrapEntryOwner(current) {
   if (after.routeState !== 'ready' || after.role !== 'admin' || !after.contextToken) {
     throw authError('CONTRACT_MISSING', '代理初始化后经营身份未就绪');
   }
-  return ownerAgentCodeUrl();
+  return contextUrl(after);
 }
 function validateEntryView(v, full) {
   if (!v || !['2.1-r4', '2.1-r5'].includes(v.contractRevision) || !ENTRY_STEPS.includes(v.nextStep)
@@ -1361,11 +1359,8 @@ async function continueEntry() {
   // 资料完成也必须由原 CLOCK 刷新核实，nextStep=ready 不会直接落地。
   const outcome = await activatePersistentLogin(g.authGeneration);
   const current = authState();
-  if (wasOwnerEntry && current.nextIdentity === 'owner' && current.routeState === 'needsActivation' && current.contextToken) {
+  if (wasOwnerEntry && outcome.contextReady && current.nextIdentity === 'owner' && current.routeState === 'needsActivation' && current.contextToken) {
     return Object.assign({}, outcome, { url: await bootstrapEntryOwner(current), ownerSetup: true });
-  }
-  if (wasOwnerEntry && current.nextIdentity === 'owner' && current.routeState === 'ready' && current.role === 'admin') {
-    return Object.assign({}, outcome, { url: ownerAgentCodeUrl(), ownerSetup: true });
   }
   if (current.profileDeferred && current.contextToken && ['needsBinding', 'needsActivation'].includes(current.routeState)) {
     return Object.assign({}, outcome, { url: browseUnbound(), restrictedBrowse: true });

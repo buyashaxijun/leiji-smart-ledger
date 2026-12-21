@@ -260,8 +260,8 @@ test('V21-N06', '手机号注册两身份可区分；微信单独入口禁用；
     const profile = entry.page(s, 'pages/account/onboarding/onboarding.js'); await profile.ready;
     profile.setData({ displayName: '测试称呼', contactPhone: '', shopName: '测试门店', shopAddress: '', tenantDisplayName: '测试代理' });
     await profile.onSave();
-    const destination = identity === 'user' ? '/pages/account/bind/bind' : '/pages/admin/agent-code/agent-code?setup=1';
-    assert.strictEqual(s.nav.at(-1).url, destination, '客户进入绑定；老板自动建立免费代理并进入代理码页');
+    const destination = identity === 'user' ? '/pages/account/bind/bind' : '/pages/finance/summary/summary';
+    assert.strictEqual(s.nav.at(-1).url, destination, '客户进入绑定；老板自动建立免费代理并进入账面');
     if (identity === 'user') assert(!s.app.globalData.role && !s.session.authState().tenant);
     else assert.strictEqual(s.session.authState().role, 'admin');
     const actions = s.calls.map(x => x.data.action);

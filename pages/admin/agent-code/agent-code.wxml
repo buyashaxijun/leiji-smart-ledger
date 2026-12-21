@@ -7,6 +7,7 @@
       <view class="jade-main-title">{{role === 'sales' ? '推广码' : '代理码'}}</view>
     </view>
     <view class="jade-main-work">
+      <button wx:if="{{rootEntry}}" class="jade-main-link" bindtap="onGoHome">{{role === 'admin' ? '进入账面' : '返回首页'}}</button>
       <view class="jade-error" wx:if="{{errorText}}">{{errorText}}</view>
       <view class="jade-main-panel" data-part="referral-page" wx:if="{{role === 'sales' && referral}}">
         <view class="jade-detail-value">{{referral.publicCode}}</view>

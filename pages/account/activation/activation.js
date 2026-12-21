@@ -4,7 +4,7 @@ const session = require('../../../utils/session-state');
 const invite = require('../../../utils/invite');
 const nav = require('../../../utils/nav');
 Page({
-  data: { nightClass: '', loading: false, loaded: false, setupMode: false, setupError: '', needsActivation: true, purchaseMode: 'disabled', tenantName: '', publicCode: '',
+  data: { nightClass: '', loading: false, loaded: false, setupMode: false, setupError: '', setupLoginRequired: false, needsActivation: true, purchaseMode: 'disabled', tenantName: '', publicCode: '',
     submitting: false, paySubmitting: false, paymentMessage: '', payOrder: null, errorMessage: '', notice: '', result: null, conflict: false, remoteName: '', pending: false, inputEpochs: [0] },
   onLoad(query) {
     if (query && query.setup === '1') {
@@ -20,28 +20,61 @@ Page({
     return this.refreshStatus();
   },
   async autoSetup() {
-    const ticket = session.capture();
-    this.setData({ loading: true, setupError: '', errorMessage: '' });
+    const generation = session.capture().generation;
+    const initial = session.authState();
+    const initialId = initial.accountId || initial.accountRef;
+    const sameEntry = () => !this._unloaded && session.capture().generation === generation &&
+      (!initialId || (session.authState().accountId || session.authState().accountRef) === initialId);
+    let ticket = null;
+    let switchAccountId = null;
+    this.setData({ loading: true, setupError: '', setupLoginRequired: false, errorMessage: '' });
     try {
-      await session.ensureContext({ force: true, retry: true });
-      if (!session.alive(this, ticket)) return;
-      const a = session.authState();
-      if (a.routeState === 'ready' && a.role === 'admin') {
-        wx.redirectTo({ url: '/pages/admin/agent-code/agent-code' });
+      const outcome = await session.ensureContext({ force: true, retry: true });
+      // 首次恢复会更新身份版本。先确认仍属同一次登录，再记录业务请求的身份。
+      if (!sameEntry()) return;
+      ticket = session.capture();
+      if (!outcome || !outcome.contextReady) {
+        this.setData({ loading: false, setupLoginRequired: !outcome || !!outcome.identityPending,
+          setupError: '老板身份尚未核实，请重新进入' });
         return;
       }
-      if (a.nextIdentity !== 'owner' || !a.contextToken) throw new Error('老板身份尚未就绪，请返回重新选择');
+      const a = session.authState();
+      if (a.routeState === 'ready' && a.role === 'admin' && a.contextToken) {
+        wx.redirectTo({ url: nav.landingUrl(a.role) });
+        return;
+      }
+      if (a.nextIdentity !== 'owner' || a.routeState !== 'needsActivation' || !a.contextToken) throw new Error('老板身份尚未就绪，请返回重新选择');
       const data = await call('activationService', { schemaVersion: 2, action: 'bootstrapOwner', contextToken: a.contextToken, clientRequestId: session.requestId() });
       if (!session.alive(this, ticket)) return;
       if (!data || data.nextIdentity !== 'owner' || data.entitlement && data.entitlement.state !== 'active') throw new Error('代理初始化响应不完整，请重试');
-      await session.switchAccountIdentity('owner');
-      if (!session.alive(this, ticket)) return;
-      wx.redirectTo({ url: '/pages/admin/agent-code/agent-code' });
+      // 成功切换会推进会话代数，不能再用切换前的 ticket 判断页面是否可跳转。
+      switchAccountId = a.accountId || a.accountRef;
+      const url = await session.switchAccountIdentity('owner');
+      const current = session.authState();
+      if (this._unloaded || session.capture().generation !== ticket.generation + 1 ||
+          !switchAccountId || (current.accountId || current.accountRef) !== switchAccountId) return;
+      if (current.routeState !== 'ready' || current.role !== 'admin' || !current.contextToken) {
+        throw new Error('老板身份尚未就绪，请重试');
+      }
+      wx.redirectTo({ url });
     } catch (e) {
-      if (session.alive(this, ticket)) this.setData({ loading: false, setupError: e.message || '代理初始化失败，请重试' });
+      const current = session.authState();
+      const sameSwitch = !this._unloaded && switchAccountId &&
+        session.capture().generation === ticket.generation + 1 &&
+        (current.accountId || current.accountRef) === switchAccountId;
+      if (!this._unloaded && !current.sessionToken && !current.contextToken &&
+          ['SESSION_CHANGED', 'DEVICE_GRANT_REVOKED', 'UNAUTHORIZED'].includes(e.code)) {
+        this.setData({ loading: false, setupLoginRequired: true, setupError: '登录状态已失效，请重新登录' });
+      } else if ((ticket ? session.alive(this, ticket) : sameEntry()) || sameSwitch) {
+        this.setData({ loading: false, setupError: e.message || '代理初始化失败，请重试' });
+      }
     }
   },
-  onRetrySetup() { if (!this.data.loading) return this.autoSetup(); },
+  onRetrySetup() {
+    if (this._unloaded || this.data.loading) return;
+    if (this.data.setupLoginRequired) return wx.reLaunch({ url: '/pages/index/index' });
+    return this.autoSetup();
+  },
   onShow() { this.setData({ nightClass: session.themeOf() ? 'jade--night' : '' }); },
   onUnload() { this._unloaded = true; this._activationCode = ''; this._pending = null; if (this._unwatch) this._unwatch(); },
   busy() { return this.data.loading || this.data.submitting || this.data.paySubmitting; },

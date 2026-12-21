@@ -2,18 +2,19 @@
 const { call } = require('../../../utils/cloud');
 const session = require('../../../utils/session-state');
 const { displayPlan } = require('../../../utils/membership-display');
-const { roleOf } = require('../../../utils/nav');
+const { roleOf, landingUrl } = require('../../../utils/nav');
 
 const a04Theme = require('../../../utils/jade-theme');
 const a04Session = require('../../../utils/session-state');
 Page({
   onShow() { this.setData({ nightClass: a04Theme.pageClass(a04Session.themeOf()) }); },
 
-  data: { role: '', agentName: '', loading: true, agentCode: null, agentCodeImage: '', agentCodeNote: '', plan: null, subscriptionRequired: false,
+  data: { rootEntry: false, role: '', agentName: '', loading: true, agentCode: null, agentCodeImage: '', agentCodeNote: '', plan: null, subscriptionRequired: false,
     referral: null, referralImage: '', referralNote: '', errorText: '' },
   onLoad() {
     const role = roleOf('');
-    this.setData({ role, agentName: session.agentName() });
+    const rootEntry = typeof getCurrentPages !== 'function' || getCurrentPages().length <= 1;
+    this.setData({ role, rootEntry, agentName: session.agentName() });
     this._unwatch = session.watchPage(this, () => { this._referralToken = ''; this.setData({ agentCode: null, agentCodeImage: '', plan: null, subscriptionRequired: false,
       referral: null, referralImage: '', errorText: '身份已变化，请重新进入', loading: false }); });
     if (!['staff', 'sales', 'finance', 'admin'].includes(role)) { this.setData({ loading: false, errorText: '当前身份无权查看代理码' }); return; }
@@ -29,6 +30,13 @@ Page({
     return role === 'sales' ? this.loadReferral() : this.loadCode(true);
   },
   onUnload() { this._unloaded = true; this._referralToken = ''; if (this._unwatch) this._unwatch(); },
+  onGoHome() {
+    if (!this.data.rootEntry || this._unloaded) return;
+    const role = roleOf('');
+    const ready = role && session.contextReady() && session.authState().routeState === 'ready' &&
+      session.resumeNotice().state !== 'identityPending';
+    wx.reLaunch({ url: ready ? landingUrl(role) : '/pages/index/index' });
+  },
   onPageTap() {},
   async onPullDownRefresh() { try { await this.onRefresh(); } finally { if (wx.stopPullDownRefresh) wx.stopPullDownRefresh(); } },
   async onRefresh() {

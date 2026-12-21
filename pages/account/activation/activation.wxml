@@ -10,10 +10,10 @@
     </view>
     <view class="jade-main-work">
       <view class="jade-main-panel" wx:if="{{setupMode}}">
-        <view class="jade-section-title">正在创建你的代理</view>
+        <view class="jade-section-title">{{loading ? '正在创建你的代理' : '老板开通'}}</view>
         <view class="jade-main-note" wx:if="{{loading}}">正在生成代理码并配置免费额度，请稍候。</view>
         <view class="jade-error" wx:if="{{setupError}}">{{setupError}}</view>
-        <button class="jade-button jade-main-primary" wx:if="{{setupError}}" bindtap="onRetrySetup" disabled="{{loading}}">重新创建代理</button>
+        <button class="jade-button jade-main-primary" wx:if="{{setupError}}" bindtap="onRetrySetup" disabled="{{loading}}">{{setupLoginRequired ? '返回登录' : '重试'}}</button>
       </view>
       <block wx:if="{{!setupMode}}">
       <view class="jade-main-panel">

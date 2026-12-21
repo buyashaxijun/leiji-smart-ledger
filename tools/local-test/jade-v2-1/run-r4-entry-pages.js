@@ -185,7 +185,7 @@ r5('R5-N03','验证码登录提交 phoneCode 且不发送密码字段',async()=>
 r5('R5-N04','身份页首选项进入资料/暂不填写弹窗流程',async()=>{const s=world();s.current=s.view();await s.auth();const p=page(s,'pages/account/identity/identity.js');await p.ready;assert.strictEqual(p.data.initial,true);assert(p.data.loading===false);});
 r5('R5-N05','注册配置读取失败自动重试并显示可重试状态',async()=>{const s=world(),c=component(s);c._preservedNotice='入口提示';const options={contractRevision:'ae-20261108-v1',terms:{available:true,termsVersion:'terms-r5',privacyVersion:'privacy-r5',termsText:'条款',privacyText:'隐私'},methods:{wechatPhone:{available:true},phoneCode:{available:false},wechat:{available:true}}};s.handler=()=>s.fail('SERVICE_UNAVAILABLE');assert.strictEqual(await c.loadRegistrationOptions(0),false);assert.strictEqual(s.count('getRegistrationOptions'),2);assert.strictEqual(c.data.registrationFailed,true);assert(c.data.notice.includes('读取失败'));s.handler=()=>s.ok(options);assert.strictEqual(await c.retryRegistrationOptions(),true);assert.strictEqual(c.data.registrationLoaded,true);assert.strictEqual(c.data.termsAvailable,true);assert.strictEqual(c.data.mode,'wechatPhone');assert.strictEqual(c.data.notice,'入口提示');});
 r5('R5-N06','身份提交可重试错误复用同一次请求键',async()=>{const s=world();s.current=s.view();await s.auth();const p=page(s,'pages/account/identity/identity.js');await p.ready;const ids=[];let attempts=0;s.handler=d=>{assert.strictEqual(d.action,'selectEntryIdentity');ids.push(d.clientRequestId);attempts++;if(attempts===1)return s.fail('RETRYABLE');s.current=s.view('user',null,{onboardingVersion:2});return s.ok(s.current);};await p.submitInitialIdentity('user',1,'defer');assert.strictEqual(attempts,2);assert.strictEqual(ids[0],ids[1]);});
-r5('R6-N01','老板首次继续自动建免费代理并直接进入代理码页',async()=>{const s=world();await s.auth('owner','activateOwner');
+r5('R6-N01','老板首次继续自动建免费代理并进入账面',async()=>{const s=world();await s.auth('owner','activateOwner');
  let boot=null;s.handler=(d,name)=>{const now=Date.now();
   if(d.action==='enableDeviceResume')return s.ok({grantId:'grant-owner',deviceToken:'a'.repeat(64),revokeSecret:'b'.repeat(64)});
   if(d.action==='resumeDevice')return s.ok({contractRevision:'2.1',accountId:'r4-account',nextIdentity:'owner',routeState:'needsActivation',sessionToken:'source-owner',serverNowMs:now,sessionExpiresAt:now+7200000,expiresAt:now+7200000,contextExpiresAt:null});
@@ -194,7 +194,115 @@ r5('R6-N01','老板首次继续自动建免费代理并直接进入代理码页'
   if(d.action==='switchIdentity')return s.ok(Object.assign(s.context('admin',{sessionToken:'owner-context-session'}),{identityResume:resumeState('owner','synchronized')}));
   return s.fail('SERVICE_UNAVAILABLE');
  };
- const out=await s.session.continueEntry();assert(boot&&boot.contextToken);assert.strictEqual(out.url,'/pages/admin/agent-code/agent-code?setup=1');assert.strictEqual(s.session.authState().role,'admin');assert.strictEqual(s.session.authState().routeState,'ready');});
+ const out=await s.session.continueEntry();assert(boot&&boot.contextToken);assert.strictEqual(out.url,'/pages/finance/summary/summary');assert.strictEqual(s.session.authState().role,'admin');assert.strictEqual(s.session.authState().routeState,'ready');});
+r5('R14-N01','已开通老板重新登录进账面，代理码从用户页打开可返回，单页也能离开',async()=>{
+ const s=world();await s.auth('owner','ready',{routeState:'ready'});
+ s.handler=d=>{
+  const now=Date.now();
+  if(d.action==='enableDeviceResume')return s.ok({grantId:'grant-owner',deviceToken:'a'.repeat(64),revokeSecret:'b'.repeat(64)});
+  if(d.action==='resumeDevice')return s.ok({contractRevision:'2.1',accountId:'r4-account',nextIdentity:'owner',routeState:'ready',sessionToken:'source-owner',serverNowMs:now,sessionExpiresAt:now+7200000,expiresAt:now+7200000,contextExpiresAt:null});
+  if(d.action==='refreshContext')return s.ok(s.context('admin'));
+  if(d.action==='planStatus')return s.fail('RETRYABLE');
+  return s.fail('SERVICE_UNAVAILABLE');
+ };
+ const result=await s.session.continueEntry();
+ assert.strictEqual(result.url,'/pages/finance/summary/summary');
+ assert.strictEqual(s.count('bootstrapOwner'),0);
+ assert.strictEqual(s.count('switchIdentity'),0);
+ const activation=page(s,'pages/account/activation/activation.js',{setup:'1'});
+ await activation.ready;
+ assert.strictEqual(s.nav.at(-1).url,result.url);
+ const users=page(s,'pages/admin/users/users.js',{},false);
+ users.onOpenAgentCode();
+ assert.deepStrictEqual(s.nav.at(-1),{type:'push',url:'/pages/admin/agent-code/agent-code'});
+ for(const depth of [2,1]){
+  s.pages=Array.from({length:depth},()=>({}));
+  const code=page(s,'pages/admin/agent-code/agent-code.js');await code.ready;
+  assert.strictEqual(code.data.rootEntry,depth===1);
+  if(depth===1){code.onGoHome();assert.deepStrictEqual(s.nav.at(-1),{type:'reLaunch',url:result.url});}
+ }
+ assert(read('pages/admin/agent-code/agent-code.wxml').includes('bindtap="onGoHome"'));
+});
+r5('R14-N02','老板开通后身份核实失败可重试且未跳页',async()=>{
+ const s=world();await s.auth('owner','activateOwner');
+ const context=s.context('admin',{identity:'account',role:null,tenant:null,tenantDisplayName:null,routeState:'needsActivation',nextIdentity:'owner',needsActivation:true});
+ s.handler=(d,name)=>{
+  if(d.action==='refreshContext')return s.ok(context);
+  if(name==='activationService'&&d.action==='bootstrapOwner')return s.ok({nextIdentity:'owner',entitlement:{state:'active'}});
+  if(d.action==='switchIdentity')return s.fail('FORBIDDEN','身份核实未完成');
+  return s.fail('SERVICE_UNAVAILABLE');
+ };
+ await s.session.ensureContext({force:true,retry:true});
+ const p=page(s,'pages/account/activation/activation.js',{setup:'1'});await p.ready;
+ assert.strictEqual(s.count('switchIdentity'),1);assert.strictEqual(s.nav.length,0);
+ assert.strictEqual(p.data.loading,false);assert(p.data.setupError.includes('身份核实未完成'));
+});
+r5('R14-N03','备用开通页切换老板后进账面，离开页面后忽略迟到的成功响应',async()=>{
+ for(const mode of ['warm','cold','unload','superseded']){
+  const s=world();await s.auth('owner','activateOwner');
+  const base=s.context('admin',{identity:'account',role:null,tenant:null,tenantDisplayName:null,routeState:'needsActivation',nextIdentity:'owner',needsActivation:true});
+  let release;
+  const switched=new Promise(resolve=>{release=resolve;});
+  s.handler=(d,name)=>{
+   if(d.action==='refreshContext')return s.ok(base);
+   if(name==='activationService'&&d.action==='bootstrapOwner')return s.ok({nextIdentity:'owner',entitlement:{state:'active'}});
+   if(d.action==='switchIdentity')return switched;
+   return s.fail('SERVICE_UNAVAILABLE');
+  };
+  if(mode!=='cold')await s.session.ensureContext({force:true,retry:true});
+  const p=page(s,'pages/account/activation/activation.js',{setup:'1'});
+  await turn();
+  assert.strictEqual(s.count('switchIdentity'),1);
+  if(mode==='unload')p.onUnload();
+  if(mode==='superseded')s.session.beginRuntime(s.app);
+  release(s.ok(Object.assign(s.context('admin',{sessionToken:'owner-context-session'}),{identityResume:resumeState('owner','synchronized')})));
+  await p.ready;
+  assert.deepStrictEqual(s.nav,['unload','superseded'].includes(mode)?[]:[{type:'redirect',url:'/pages/finance/summary/summary'}]);
+ }
+});
+r5('R14-N04','已开通老板冷启动恢复上下文后直接进入账面',async()=>{
+ const s=world();await s.auth('owner','ready',{routeState:'ready'});
+ s.handler=d=>d.action==='refreshContext'?s.ok(s.context('admin')):s.fail('SERVICE_UNAVAILABLE');
+ const p=page(s,'pages/account/activation/activation.js',{setup:'1'});await p.ready;
+ assert.strictEqual(s.count('bootstrapOwner'),0);
+ assert.deepStrictEqual(s.nav,[{type:'redirect',url:'/pages/finance/summary/summary'}]);
+});
+r5('R14-N05','代理码作为单页打开且没有会话时可返回安全入口',async()=>{
+ const s=world();s.pages=[{}];
+ const p=page(s,'pages/admin/agent-code/agent-code.js');await p.ready;
+ assert.strictEqual(p.data.rootEntry,true);p.onGoHome();
+ assert.deepStrictEqual(s.nav,[{type:'reLaunch',url:'/pages/index/index'}]);
+ assert.strictEqual(s.calls.length,0);
+});
+r5('R14-N06','恢复时会话失效会停止等待，手动返回登录且不再尝试开通',async()=>{
+ const s=world();await s.auth('owner','activateOwner');
+ const base=s.context('admin',{identity:'account',role:null,tenant:null,tenantDisplayName:null,routeState:'needsActivation',nextIdentity:'owner',needsActivation:true});
+ s.handler=d=>d.action==='refreshContext'?s.ok(base):s.fail('SERVICE_UNAVAILABLE');
+ await s.session.ensureContext({force:true,retry:true});
+ s.handler=d=>d.action==='refreshContext'?s.ok(s.context('admin')):s.fail('SERVICE_UNAVAILABLE');
+ const p=page(s,'pages/account/activation/activation.js',{setup:'1'});await p.ready;
+ assert.strictEqual(p.data.loading,false);assert.strictEqual(p.data.setupLoginRequired,true);
+ assert.strictEqual(s.nav.length,0);await p.onRetrySetup();
+ assert.deepStrictEqual(s.nav,[{type:'reLaunch',url:'/pages/index/index'}]);
+ assert.strictEqual(s.count('bootstrapOwner'),0);
+});
+r5('R14-N07','身份切换尚未核实时不沿用旧会话开通或跳账面',async()=>{
+ for(const ready of [false,true]){
+  const s=world();await s.auth('owner',ready?'ready':'activateOwner');
+  const base=ready?s.context('admin'):s.context('admin',{identity:'account',role:null,tenant:null,tenantDisplayName:null,routeState:'needsActivation',nextIdentity:'owner',needsActivation:true});
+  s.handler=d=>d.action==='refreshContext'?s.ok(base):s.fail('SERVICE_UNAVAILABLE');
+  await s.session.ensureContext({force:true,retry:true});
+  s.storage.set('auth:identity-resume-intent:v1',{phase:'pending'});
+  const p=page(s,'pages/account/activation/activation.js',{setup:'1'});await p.ready;
+  assert.strictEqual(s.count('bootstrapOwner'),0);
+  assert.strictEqual(s.nav.length,0);assert(!p.data.loading&&p.data.setupError);
+  if(ready){
+   const code=page(s,'pages/admin/agent-code/agent-code.js',{},false);
+   code.setData({rootEntry:true});code.onGoHome();
+   assert.deepStrictEqual(s.nav,[{type:'reLaunch',url:'/pages/index/index'}]);
+  }
+ }
+});
 r5('R6-N02','资料保存成功后先解除保存态且续建失败不重复写资料',async()=>{const s=world();s.current=s.view('owner');await s.auth('owner');const p=page(s,'pages/account/onboarding/onboarding.js');await p.ready;
  p.setData({displayName:'测试称呼',tenantDisplayName:'测试代理'});const completed=Object.assign(s.view('owner','activateOwner'),{profileReady:true,identityProfile:{tenantDisplayName:'测试代理'}});s.handler=d=>d.action==='completeIdentityProfile'?s.ok(completed):s.fail('NETWORK_ERROR');
  await p.onSave();assert.strictEqual(s.count('completeIdentityProfile'),1,'SAVE_COUNT');assert.strictEqual(p.data.saving,false,'SAVING_CLEARED');assert.strictEqual(p.data.continuing,false,'CONTINUING_CLEARED');assert.strictEqual(p.data.continuationReady,true,'CONTINUATION_READY');assert(p.data.statusMessage.includes('资料已保存'),'SAVED_STATUS');
