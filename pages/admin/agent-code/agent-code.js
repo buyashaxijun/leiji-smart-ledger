@@ -1,6 +1,7 @@
 'use strict';
 const { call } = require('../../../utils/cloud');
 const session = require('../../../utils/session-state');
+const { displayPlan } = require('../../../utils/membership-display');
 const { roleOf } = require('../../../utils/nav');
 
 const a04Theme = require('../../../utils/jade-theme');
@@ -58,7 +59,7 @@ Page({
       const view = data && data.code;
       this.setData({ agentCode: { hasCode: !!view, code: view && view.code || '', tenantName: session.agentName(), expired: !!view && view.expired === true,
         expiresText: !view ? '还没有发码' : view.expired ? '已过期，不可作为有效码' : view.infinite ? '无限期' : Number(view.daysLeft || 0) + ' 天后到期' },
-        plan: data && data.plan || null, subscriptionRequired: !!(data && data.subscriptionRequired) });
+        plan: displayPlan(data && data.plan), subscriptionRequired: !!(data && data.subscriptionRequired) });
       if (withImage && view && view.code && !view.expired) await this.loadImage(view.code, seq);
       else if (!view || view.expired) this.setData({ agentCodeNote: '二维码暂不可用，请重试；旧图可能过期' });
     } catch (e) {

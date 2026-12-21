@@ -151,6 +151,21 @@ async function run() {
     assert.strictEqual(t.rows('agent_codes').length, 1);
   });
 
+  await test('R12 existing owner uses current tier name without rewriting stored data', async () => {
+    const { base, first } = await bootstrapOwner('defer');
+    const ref = t.db.collection('tenant_subscriptions').doc(first.data.tenantId);
+    for (const [planCode, expected, memberLimit] of [['premium','初级会员',100],['supreme','高级会员',1000]]) {
+      await ref.update({data:{planCode,planName:'历史名称',memberLimit}});
+      const replay = await activation.main({schemaVersion:2,action:'bootstrapOwner',
+        contextToken:base.context.contextToken,clientRequestId:t.key()});
+      assert.strictEqual(replay.code,0);
+      assert.strictEqual(replay.data.planCode,planCode);
+      assert.strictEqual(replay.data.planName,expected);
+      assert.strictEqual(replay.data.memberLimit,memberLimit);
+      assert.strictEqual((await ref.get()).data.planName,'历史名称');
+    }
+  });
+
   await test('R6 owner fill uses profile name and planStatus returns authoritative usage', async () => {
     const { base, first } = await bootstrapOwner('fill');
     assert.strictEqual(t.rows('tenant_settings')[0].tenantDisplayName, '自动码代理');
@@ -328,7 +343,9 @@ async function run() {
     assert(bindWxml.includes('bind-limit-warning'));
     assert(bindJs.includes('AGENT_MEMBER_LIMIT_REACHED'));
     assert(agentWxml.includes('data-part="agent-plan-summary"'));
-    assert(planJs.includes('初级会员') && planJs.includes('高级会员'));
+    const { names } = require('../../../utils/membership-display');
+    assert.strictEqual(names.premium,'初级会员');
+    assert.strictEqual(names.supreme,'高级会员');
     assert(planWxml.includes('bindtap="onBuy"') && planWxml.includes('立即购买'));
     assert(planJs.includes('wx.requestVirtualPayment'));
     assert(planJs.includes('createMembershipOrder') && planJs.includes('queryMembershipOrder'));

@@ -3,9 +3,11 @@ const { call } = require('../../../utils/cloud');
 const session = require('../../../utils/session-state');
 const theme = require('../../../utils/jade-theme');
 
+const { names, displayPlan } = require('../../../utils/membership-display');
+
 const PAID_PLANS = Object.freeze([
-  { planCode: 'premium', planName: '初级会员', priceText: '月卡 · 50 元 / 30 天', memberLimit: 100, blurb: '适合稳定增长的代理团队' },
-  { planCode: 'supreme', planName: '高级会员', priceText: '月卡 · 100 元 / 30 天', memberLimit: 1000, blurb: '适合大团队与多员工协作' },
+  { planCode: 'premium', planName: names.premium, priceText: '月卡 · 50 元 / 30 天', memberLimit: 100, blurb: '适合稳定增长的代理团队' },
+  { planCode: 'supreme', planName: names.supreme, priceText: '月卡 · 100 元 / 30 天', memberLimit: 1000, blurb: '适合大团队与多员工协作' },
 ]);
 
 const termNames = { month: '月卡', quarter: '季卡', year: '年卡' };
@@ -229,7 +231,7 @@ Page({
         contextToken: session.authState().contextToken,
       });
       if (!session.alive(this, ticket)) return;
-      const plan = data && data.plan || null;
+      const plan = displayPlan(data && data.plan);
       this.setData({ plan, plans: cardViews(this._cards || [], plan), loading: false });
     } catch (e) {
       if (session.alive(this, ticket)) this.setData({ loading: false, errorText: e.message || '会员状态暂时无法读取' });

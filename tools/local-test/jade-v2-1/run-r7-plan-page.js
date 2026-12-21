@@ -310,6 +310,25 @@ test('R11-PAGE-02', '有效期内任意时间开通季卡，到期后为新购�
   assert(p.data.notice.includes('套餐已变化'));
 });
 
+test('R12-NAME', '代理码和会员页按档位显示现名，兼容旧云函数', async function () {
+  for (const [planCode, expected] of [['free','免费版'],['premium','初级会员'],['supreme','高级会员']]) {
+    const plan = {planCode,planName:'历史名称',activeMemberCount:7};
+    reset({platform:'android',SDKVersion:'2.33.0'}, {handler: () => ({plan})});
+    const detail = page();
+    const agent = wxMock.instantiate(wxMock.loadPage('pages/admin/agent-code/agent-code.js'));
+    agent.setData({role:'admin'});
+    await detail.onLoad();
+    await agent.loadCode(false);
+    for (const view of [detail,agent]) {
+      assert.equal(view.data.plan.planName, expected);
+      assert.equal(view.data.plan.activeMemberCount,7);
+      assert.equal(view.data.plan.planCode,planCode);
+    }
+    assert.deepEqual(detail.data.plans.map(p=>p.planName),['初级会员','高级会员']);
+    assert.equal(plan.planName,'历史名称');
+  }
+});
+
 (async function main() {
   let pass = 0;
   let fail = 0;
