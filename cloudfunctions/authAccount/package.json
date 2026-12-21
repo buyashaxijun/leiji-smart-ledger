@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "账号身份底座：getContext 上下文复核（JADE-V2 B01；真实凭证服务未开通）",
   "main": "index.js",
+  "overrides": {
+    "sax": "1.8.1"
+  },
   "dependencies": {
+    "sax": "1.8.1",
     "tencentcloud-sdk-nodejs-sms": "4.1.306",
     "wx-server-sdk": "~2.6.3"
   }

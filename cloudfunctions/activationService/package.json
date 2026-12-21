@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "开通服务：status/redeemActivation（JADE-V2 B02；真实支付锁定）",
   "main": "index.js",
+  "overrides": {
+    "sax": "1.8.1"
+  },
   "dependencies": {
+    "sax": "1.8.1",
     "wx-server-sdk": "~2.6.3"
   }
 }

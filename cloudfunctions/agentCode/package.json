@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "代理码：校验/绑定/时效/二维码（官方小程序码）/换代理申请与接受",
   "main": "index.js",
+  "overrides": {
+    "sax": "1.8.1"
+  },
   "dependencies": {
+    "sax": "1.8.1",
     "wx-server-sdk": "~2.6.3"
   }
 }
