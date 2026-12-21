@@ -16,6 +16,12 @@
         <view class="jade-main-panel" wx:if="{{browseMode}}"><view class="jade-body">尚未取得经营权限，可先浏览受限页面；提交业务前需要完成资料和归属/开通。</view><button class="jade-main-link" bindtap="onEnter">填写代理码</button><button wx:if="{{ownerBrowse}}" class="jade-main-link" bindtap="onOpenActivation">继续老板开通</button></view>
         <view class="jade-main-panel jade-request-form">
           <view class="jade-debt-warning jade-alert" wx:if="{{debtText}}">当前欠款 {{debtText}} 元</view>
+          <block wx:if="{{identityReady}}">
+            <view class="jade-body" wx:if="{{oilEstimate.eligible}}">预计余量约 {{oilEstimate.remainingLitres}} 升（{{oilEstimate.remainPercent}}%）</view>
+            <view class="jade-main-note" wx:if="{{oilEstimate.eligible}}">按最近 5 次完成订单估算，仅供参考</view>
+            <view class="jade-main-note" wx:elif="{{oilEstimate}}">{{oilEstimate.reason === 'INSUFFICIENT_TIME' ? '订单时间跨度不足，暂时无法估算' : '完成 5 次有效订单后显示预计余量'}}</view>
+            <view class="jade-main-note">微信低油提醒 · 暂不开放</view>
+          </block>
           <view class="jade-fuel-units">
             <view class="jade-fuel-unit {{unitOn.yuan ? 'jade-fuel-unit--on' : ''}}" data-unit="yuan" bindtap="onUnitTap" role="button" aria-label="按金额申报">按金额（元）</view>
             <view class="jade-fuel-unit {{unitOn.litre ? 'jade-fuel-unit--on' : ''}}" data-unit="litre" bindtap="onUnitTap" role="button" aria-label="按升申报">按升</view>

@@ -82,10 +82,35 @@ async function run() {
     assert(source.includes('openid: wx.transportOpenId'));
   });
   await test('R5 payment amount is server-fixed ten cents and not owner entitlement', async () => {
-    const fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../../..');
-    const source = fs.readFileSync(path.join(root, 'cloudfunctions/paymentService/index.js'), 'utf8');
-    assert(source.includes('const AMOUNT_CENTS = 10;')); assert(!source.includes('owner_entitlements'));
-    assert(source.includes('PAYMENT_NOT_ENABLED'));
+    const pay = require('../../../cloudfunctions/paymentService');
+    t.reset(); quickResolver();
+    const login = await entry('wechatPhone', { phoneToken: 'quick-token-payment' });
+    const sessionToken = login.data.sessionToken;
+    const selected = await t.auth.main({ schemaVersion: 2, action: 'selectEntryIdentity', sessionToken,
+      identity: 'owner', profileMode: 'defer', expectedOnboardingVersion: 1, clientRequestId: t.key() });
+    assert.strictEqual(selected.code, 0);
+    const event = { schemaVersion: 2, action: 'createOwnerTestOrder', sessionToken, clientRequestId: t.key() };
+    const old = t.h.cloud.cloudPay;
+    const env = ['PAYMENT_ENABLED','WX_PAY_SUB_MCH_ID','WX_PAY_ENV_ID'].map(k => [k, process.env[k]]);
+    const before = JSON.stringify(t.rows('owner_entitlements'));
+    try {
+      process.env.PAYMENT_ENABLED = '0';
+      assert.strictEqual((await pay.main(event)).code, 'PAYMENT_NOT_ENABLED');
+      assert.strictEqual(t.rows('payment_orders').length, 0);
+      t.h.cloud.cloudPay = { unifiedOrder: async input => {
+        assert.strictEqual(input.totalFee, 10);
+        return {returnCode:'SUCCESS', resultCode:'SUCCESS', payment:{mock:true}};
+      }};
+      Object.assign(process.env, {PAYMENT_ENABLED:'1', WX_PAY_SUB_MCH_ID:'mock-only', WX_PAY_ENV_ID:'mock-only'});
+      assert.strictEqual((await pay.main({...event, amountCents:1})).code, 'INVALID_PARAM');
+      const created = await pay.main(event);
+      assert.strictEqual(created.code, 0, created.code);
+      assert.strictEqual(created.data.amountCents, 10);
+      assert.strictEqual(JSON.stringify(t.rows('owner_entitlements')), before);
+    } finally {
+      t.h.cloud.cloudPay = old;
+      for (const [k,v] of env) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
   });
   await test('R6 owner entry bootstraps free agent and routes directly to stable code page', async () => {
     const fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../../..');

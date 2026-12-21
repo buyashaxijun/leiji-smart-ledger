@@ -49,7 +49,6 @@ Page({
     hasAgent: false, agentLoaded: false, agentForm: { tenantDisplayName: '', agentContactText: '' }, publicAgentCode: '', agentError: '',
     personalLoaded: false, serviceLoaded: false, agentLoading: false,
     profileSections: { personal: true, business: true, security: false },
-    oilReminder: null, reminderBusy: false,
     sectionErrors: { personal: '', service: '', agent: '' }, profileReady: false, profileRequired: false, profileDeferred: false,
     identityText: '', ownerDraft: '', needsActivation: false, conflicts: {}, pending: {}, remoteText: '', checking: false },
   onLoad(options) {
@@ -69,46 +68,6 @@ Page({
     if (['personal', 'business', 'security'].indexOf(section) === -1) return;
     const opening = !this.data.profileSections[section];
     this.setData({ ['profileSections.' + section]: opening });
-    if (section === 'security' && opening && !this.data.oilReminder) return this.loadOilReminder(session.capture());
-  },
-  async loadOilReminder(ticket) {
-    if (!session.userReady()) return;
-    try {
-      const data = await call('oilRecord', { action: 'list' });
-      if (session.alive(this, ticket)) this.setData({ oilReminder: data && data.oilReminder || null });
-    } catch (err) {
-      if (session.alive(this, ticket)) this.setData({ oilReminder: null });
-    }
-  },
-  async requestOilReminderSubscription() {
-    const templateId = String(this.data.oilReminder && this.data.oilReminder.templateId || '');
-    if (!templateId || typeof wx.requestSubscribeMessage !== 'function') return false;
-    const result = await wx.requestSubscribeMessage({ tmplIds: [templateId] });
-    return !!result && result[templateId] === 'accept';
-  },
-  async updateOilReminder(patch) {
-    if (this.data.reminderBusy) return;
-    this.setData({ reminderBusy: true });
-    try {
-      const data = await call('oilRecord', Object.assign({ action: 'updateOilReminder' }, patch));
-      if (data && data.oilReminder) this.setData({ oilReminder: data.oilReminder });
-    } catch (err) {
-      this.setData({ errorMessage: err.message || '提醒设置保存失败' });
-    } finally {
-      if (!this._unloaded) this.setData({ reminderBusy: false });
-    }
-  },
-  async onOilReminderToggle(e) {
-    if (this.data.reminderBusy) return;
-    const reminder = this.data.oilReminder || {};
-    const next = !!(e && e.detail && e.detail.value);
-    if (next && (!reminder.promptReached || !reminder.templateConfigured)) {
-      this.setData({ 'oilReminder.enabled': false });
-      return;
-    }
-    if (!next) return this.updateOilReminder({ enabled: false });
-    const accepted = await this.requestOilReminderSubscription();
-    return this.updateOilReminder({ prompted: true, enabled: accepted, authorizationState: accepted ? 'accepted' : 'rejected' });
   },
   onSessionReady() { return this.loadProfile(); },
   onUnload() { this._unloaded = true; if (this._unwatch) this._unwatch(); },

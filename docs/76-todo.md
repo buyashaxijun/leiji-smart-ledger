@@ -1,5 +1,29 @@
 # 唯一待办清单
 
+## 2026-12-21 R11 会员续费与用油估算
+
+[任务书](../tasks/r11-membership-reminders-20261221.md) · [六种卡和提醒配置](migration/r10-payment-checklist.md) · [验证记录](80-verification.md)
+
+- [x] 本地用油申报与个人用油页展示近 5 次有效订单估算。微信低油提醒暂不开放。旧油量授权写入和推送默认关闭。
+- [x] 会员改为初级和高级，到期前同档不限时续费，到期瞬间起按新购。每次支付成功后可申请一次提醒，目标日期为到期日前第 3 天。未部署或发送。
+- [x] 开发版本截图六个道具 ID 和价格已核对，均未发布。需求方确认两档季卡为 90 天，原价格不变。云端配置未核实。
+- [x] 需求方确认季卡图片已修改。基础配置截图的 AppID 与项目匹配，OfferID 已记入本地核对单 `output/r11-20261221/sandbox-settings.txt`。未读取密钥。
+- [x] 2026-12-21 官方 CLI 只读核对正式环境 cloud1。paymentService、paymentCallback 在列，未见 membershipReminder。未核对线上版本或部署权限。
+- [x] 新建的 test 和 cloud1 已在官方 CLI 分别列出。test 的函数列表为空。当前前端默认环境和部署默认环境仍是 cloud1。
+- [ ] 核实测试环境部署权限、测试包环境、最终道具 ID 和发货路由。平台路径、苹果 IAP 截图均为关闭。正式业务库拒绝沙箱发货，未上线实测。
+- [ ] 已知 short_thing1、time2、thing3，仍需核对实际模板 ID、审核、换档剩余时间、云端开关、管理端权限和定时器。暂不接邮件。
+- [ ] 在 R10 基础上另验 activationService、agentCode、oilRecord、oilReminder、paymentService、paymentCallback 及新增 membershipReminder，核对云端旧任务。独立 C、微信编译、云端部署回读、支付和订阅消息真机验证均未执行。
+
+## 2026-12-20 R10 账务与会员支付
+
+[任务书](../tasks/r10-ledger-payment-20261220.md) · [签约后配置和验收清单](migration/r10-payment-checklist.md) · [验证记录](80-verification.md)
+
+- [x] 本地 AUD-01 回款按欠款修订号独立记账，AUD-02 两种删除入口保护订单与回款，AUD-03 单客结清限定租户和客户，满 1000 组时分页重算。三项均有专项回归。
+- [x] 本地会员虚拟支付补强，R5 旧测试改为行为验证。24 套离线测试通过。未部署、未发布。本次修改后不得沿用 11 月 29 日 R9 的 24 份回读结果。
+- [ ] 需求方已确认签署小程序虚拟支付协议。核实功能开通、两档道具、OfferID、云端密钥、发货路由、函数超时、iOS IAP、退款及未到账处理，未获实测授权前保持新单关闭。
+- [ ] 核实开发者账号权限，独立 C 复核后按授权备份、部署和回读 userList、ledgerList、paymentCallback、paymentService。单独核对 R8 oilRequest 和 oilReminder 版本。真云并发、微信编译、双端真机与真实收款未验。
+- [ ] 获得只读核账授权后查历史回款、累计及主账差异。短信、合规、备案、隐私和正式发布条件仍须核实。
+
 > **当前项目：`C:\Users\180423\WeChatProjects\miniprogram-9`。** 后续源码、测试、预览、云函数部署和验收都以项目 9 为准；`miniprogram-7` 仅保留为历史与迁移来源。
 
 **2026-11-29 R9欠款结清并发快照修复已完成部署与回读。** 原42轮缺陷为`settleDebt`使用聚合后的旧欠款，事务内只CAS`debt_settled_total`，导致并发更正后仍按旧额结清并抵消未来欠款。现新增`customer_debt_states`修订号：结清在欠款聚合前后各读一次修订号，并在事务内双CAS用户累计与修订号；冲突固定`DEBT_SNAPSHOT_STALE/retryable:true`，前端只提示刷新且不自动重放。`completeV2`、`voidCompletedV2`、`correctRecord`、legacy/V2确认、legacy direct add和订单账软删除均在原事务内递增，纯分类/备注/升数不递增。专项：结清竞争`48 PASS / 0 FAIL`（含42轮）、写路径矩阵`12/0`、页面`4/0`；R7`12/0`、R8`37/0`、正常流`180/180`、42轮总仿真`840/0`、`run-ledger 46/0`、`run-records 41/0`、`run-requests 67/0`、`run-features 25/0`、`run-pages 203/0`。真实云已创建`customer_debt_states`并设`ADMINONLY`，客户端直连返回`DATABASE_PERMISSION_DENIED`；三函数按顺序部署，`userList`首次因云端`Updating`失败后重试成功，最终`userList 11/11`、`oilRecord 7/7`、`ledgerList 6/6 MATCH`，均`Active/Nodejs16.13`。真实CloudBase租户隔离MVCC并发、微信/Android/iPhone真机、独立C、正式发布仍`NOT_RUN`。PS5.1与PowerShell 7 selfcheck均在300秒硬上限未完成，分别停在第1项和第4项，均记`SELFCHECK=NOT_COMPLETED`；另对274份Git JS逐文件`node --check`为`0`失败。

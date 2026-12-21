@@ -483,6 +483,7 @@ const V2_MESSAGES = {
   CONTEXT_EXPIRED: '登录状态已失效，请重新进入',
   FORBIDDEN: '当前身份无权执行该操作',
   NOT_FOUND: '对象不存在或不可见',
+  LINKED_ENTRY_READ_ONLY: '关联账目不可单独删除，请从原订单冲账或更正回款',
   IDEMPOTENCY_CONFLICT: '同一请求编号的载荷不一致',
   RETRYABLE: '服务暂时不可用，请稍后重试',
 };
@@ -990,6 +991,11 @@ async function v2ConfirmManual(event, ctx, requestId) {
   });
 }
 
+function linkedEntry(source, row) {
+  if (source === 'oil_record') return !!row.request_id || Number(row.couponAmountCents) > 0;
+  return row.source_type === 'debt_settlement' || row.source_type === 'coupon';
+}
+
 async function v2Remove(event, ctx, requestId) {
   const extra = v2ExtraParams(event, ['id', 'source', 'bookId', 'clientRequestId']);
   if (extra.length) return v2fail('INVALID_PARAM', requestId, false);
@@ -1013,6 +1019,7 @@ async function v2Remove(event, ctx, requestId) {
   }
   const bookId = source === 'oil_record' ? v2WorkId(ctx.tenantId) : v2EntryBookId(row, ctx.tenantId);
   if (event.bookId !== undefined && String(event.bookId) !== bookId) return v2fail('NOT_FOUND', requestId, false);
+  if (linkedEntry(source, row) && row.source_type !== 'coupon') return v2fail('LINKED_ENTRY_READ_ONLY', requestId, false);
   if (source === 'ledger_entry' && row.source_type === 'coupon') {
     return v2fail('FORBIDDEN', requestId, false, '未定用券作废策略前不能单独操作附属账');
   }
@@ -1024,9 +1031,7 @@ async function v2Remove(event, ctx, requestId) {
   }
   const latestBookId = source === 'oil_record' ? v2WorkId(ctx.tenantId) : v2EntryBookId(latest, ctx.tenantId);
   if (latestBookId !== bookId) throw db.ledger21.error('NOT_FOUND');
-  if (source === 'ledger_entry' && latest.source_type === 'coupon') {
-    throw db.ledger21.error('FORBIDDEN');
-  }
+  if (linkedEntry(source, latest)) throw db.ledger21.error('LINKED_ENTRY_READ_ONLY');
   await transaction.collection(collection).doc(id).update({
     data: {
       deleted: true,
@@ -1233,6 +1238,7 @@ exports.main = async function (event) {
       if (!row || row.deleted === true || !writableInTenant(row, scope)) {
         return fail(C.CODE.NOT_FOUND, '账目不存在');
       }
+      if (linkedEntry(source, row)) return fail('LINKED_ENTRY_READ_ONLY', V2_MESSAGES.LINKED_ENTRY_READ_ONLY);
       // 只打标记 + 留痕：字段保留、不物理删；deleted_by 是名称快照，不是 openid。
       await db.runTransaction(async function (transaction) {
         const latestRes = await transaction.collection(collection).doc(id).get().catch(function () { return null; });
@@ -1240,6 +1246,7 @@ exports.main = async function (event) {
         if (!latest || latest.deleted === true || !writableInTenant(latest, scope)) {
           throw db.ledger21.error('NOT_FOUND');
         }
+        if (linkedEntry(source, latest)) throw db.ledger21.error('LINKED_ENTRY_READ_ONLY');
         await transaction.collection(collection).doc(id).update({
           data: {
             deleted: true,

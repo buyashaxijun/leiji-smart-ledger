@@ -617,6 +617,26 @@ test('R6-P14', '已结清后首页欠款只认 mySummary，旧 oilRecord.list.to
   return '旧 totalDebt 450 不回写；mySummary 0；下拉同步重读';
 });
 
+test('R11-FUEL', '用油页同步展示估算且不触发订阅，异常后清空', async function () {
+  wxMock.reset();
+  setIdentity({role:'user',openid:'mock-fuel'});
+  const page = wxMock.instantiate(wxMock.loadPage('pages/user/request/request.js'));
+  let bad = false;
+  cloudHandler(function (name,data) {
+    if (name === 'oilRecord' && data.action === 'mySummary' && data.includeOilEstimate) {
+      return response(name,bad ? {} : { contractRevision:'2.2', outstandingCents:500,
+        oilEstimate:{eligible:true,remainingLitres:0,remainPercent:0} });
+    }
+  });
+  await page.loadDebt();
+  assert.equal(page.data.debtText,'5');
+  assert.equal(page.data.oilEstimate.remainingLitres,0);
+  bad=true;
+  await page.loadDebt();
+  assert.equal(page.data.oilEstimate,null);
+  assert(!state.cloudCalls.some(c=>c.data.action==='updateOilReminder'));
+});
+
 (async function main() {
   let pass = 0;
   let fail = 0;

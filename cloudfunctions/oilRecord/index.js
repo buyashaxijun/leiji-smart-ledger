@@ -458,13 +458,22 @@ async function v2OperatorName(operator) {
   return operator.role === 'admin' ? '老板' : (operator.role === 'finance' ? '财务' : '工作人员');
 }
 
+function estimateOrders(rows) {
+  // 只使用有来源订单的确认记录，排除手工账和旧个人自记。
+  return oilEstimate.estimate(rows.filter(row => typeof row.request_id === 'string' && row.request_id.length > 0),
+    Date.now(), C.WARN_PERCENT);
+}
+
 async function handleMySummaryV2(event) {
   const requestId = v2RequestId();
   try {
     if (!event || typeof event !== 'object' || Array.isArray(event) || event.schemaVersion !== 2) {
       return v2Fail('INVALID_PARAM', requestId, false);
     }
-    if (v2ExtraParams(event, []).length) return v2Fail('INVALID_PARAM', requestId, false);
+    if (v2ExtraParams(event, ['includeOilEstimate']).length ||
+        (event.includeOilEstimate !== undefined && typeof event.includeOilEstimate !== 'boolean')) {
+      return v2Fail('INVALID_PARAM', requestId, false);
+    }
     const loaded = await v2LoadContext(event.contextToken);
     if (loaded.error) return v2Fail(loaded.error, requestId, false);
     const self = v2UserSelfOf(loaded);
@@ -505,7 +514,21 @@ async function handleMySummaryV2(event) {
     if (![totalConsumptionCents, paidIncludingCouponCents, outstandingCents].every(Number.isSafeInteger)) {
       return v2Fail('RETRYABLE', requestId, true);
     }
+    const extra = {};
+    if (event.includeOilEstimate) {
+      try {
+        const recent = await db.collection(C.COLLECTION_OIL_RECORDS).where({
+          tenant_id: self.tenantId, user_openid: own._openid,
+          confirmed: _.neq(false), deleted: _.neq(true),
+        }).orderBy('recorded_at', 'desc').limit(50).get();
+        const estimate = estimateOrders(recent.data || []);
+        extra.oilEstimate = estimate.eligible ? {
+          eligible: true, remainingLitres: estimate.remainingLitres, remainPercent: estimate.remainPercent,
+        } : { eligible: false, reason: estimate.reason };
+      } catch (_) { extra.oilEstimate = null; } // 估算失败不能干扰欠款判断
+    }
     return v2Ok({
+      ...extra,
       contractRevision: '2.2',
       totalConsumptionCents,
       paidIncludingCouponCents,
@@ -1337,7 +1360,9 @@ exports.main = async (event = {}) => {
       return ok({ changed: changed, confirmed: record.confirmed !== false });
     }
 
+    const oilPushEnabled = process.env.OIL_REMINDER_ENABLED === '1';
     if (action === 'updateOilReminder') {
+      if (!oilPushEnabled) return fail('FEATURE_RETIRED', '微信低油提醒暂不开放');
       const wantsEnabled = event.enabled === true;
       const marksPrompted = event.prompted === true;
       const authorizationState = String(event.authorizationState || '');
@@ -1419,10 +1444,12 @@ exports.main = async (event = {}) => {
       // 累计欠款：客户主页/加油页的**红字警示**用它（docs/05 A3-6 第一条）
       const totalDebt = await totalDebtFor(OPENID, settledTotal, scope);
       const latest = list[0] || null;
-      const estimate = oilEstimate.estimate(res.data || [], Date.now(), C.WARN_PERCENT);
-      const reminderProfile = await ensureOilReminderProfile(scope.tenantId, OPENID, callerNow && callerNow.accountId, estimate);
+      const estimate = estimateOrders(res.data || []);
+      const reminderProfile = oilPushEnabled
+        ? await ensureOilReminderProfile(scope.tenantId, OPENID, callerNow && callerNow.accountId, estimate) : null;
       const templateId = String(process.env.OIL_REMINDER_TEMPLATE_ID || '').trim();
-      const reminder = oilReminderView(reminderProfile, estimate, templateId);
+      const reminder = oilPushEnabled ? oilReminderView(reminderProfile, estimate, templateId)
+        : { enabled: false, promptDue: false, templateConfigured: false, unavailable: true };
 
       return ok({
         list,

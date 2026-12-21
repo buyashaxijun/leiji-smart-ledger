@@ -120,7 +120,7 @@ async function queryOrder(input) {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
   }));
   if (Number(response.errcode)) {
-    if (Number(response.errcode) === 40001) tokenCache = { key: '', token: '', expiresAt: 0 };
+    if ([40001, 40014, 42001].includes(Number(response.errcode))) tokenCache = { key: '', token: '', expiresAt: 0 };
     const err = new Error('QUERY_ORDER_FAILED');
     err.upstreamCode = Number(response.errcode);
     throw err;
@@ -133,7 +133,7 @@ async function queryOrder(input) {
     orderFee: Number(order.order_fee),
     paidFee: Number(order.paid_fee),
     paidTime: Number(order.paid_time) || 0,
-    orderType: Number(order.order_type),
+    orderType: order.order_type == null ? NaN : Number(order.order_type),
     rawStatus: Number(order.status),
   };
 }

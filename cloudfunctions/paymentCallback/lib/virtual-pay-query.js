@@ -103,6 +103,7 @@ async function queryOrder(input) {
     status: Number(order.status),
     orderFee: Number(order.order_fee),
     paidFee: Number(order.paid_fee),
+    orderType: order.order_type == null ? NaN : Number(order.order_type),
     paidTime: Number(order.paid_time) || 0,
   };
 }

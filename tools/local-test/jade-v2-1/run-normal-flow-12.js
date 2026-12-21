@@ -591,6 +591,7 @@ async function scenarioOilReminderConcurrency(context) {
   const sendDelays = 8;
   let sends = 0;
   const originalOpenapi = h.cloud.openapi;
+  process.env.OIL_REMINDER_ENABLED = '1';
   process.env.OIL_REMINDER_TEMPLATE_ID = 'simulation-template';
   h.cloud.openapi = {
     subscribeMessage: {
@@ -630,6 +631,7 @@ async function scenarioOilReminderConcurrency(context) {
     console.log = logger;
     if (originalOpenapi === undefined) delete h.cloud.openapi;
     else h.cloud.openapi = originalOpenapi;
+    delete process.env.OIL_REMINDER_ENABLED;
     delete process.env.OIL_REMINDER_TEMPLATE_ID;
   }
   if (sends > 1) {

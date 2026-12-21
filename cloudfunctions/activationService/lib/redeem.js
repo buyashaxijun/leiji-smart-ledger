@@ -18,8 +18,8 @@ const WORK_BOOK_NAME = '工作账本';
 const PUBLIC_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const AGENT_PLANS = Object.freeze({
   free: Object.freeze({ planCode: 'free', planName: '免费版', priceCents: 0, durationDays: null, memberLimit: 10 }),
-  premium: Object.freeze({ planCode: 'premium', planName: '尊贵会员', priceCents: 5000, durationDays: 30, memberLimit: 100 }),
-  supreme: Object.freeze({ planCode: 'supreme', planName: '至尊会员', priceCents: 10000, durationDays: 30, memberLimit: 1000 }),
+  premium: Object.freeze({ planCode: 'premium', planName: '初级会员', priceCents: 5000, durationDays: 30, memberLimit: 100 }),
+  supreme: Object.freeze({ planCode: 'supreme', planName: '高级会员', priceCents: 10000, durationDays: 30, memberLimit: 1000 }),
 });
 
 function normalizePublicCode(raw) {

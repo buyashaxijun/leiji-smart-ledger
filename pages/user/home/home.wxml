@@ -17,11 +17,12 @@
       <block wx:else>
         <view class="jade-focus-card">
           <view class="jade-main-gold" aria-hidden="{{true}}"></view>
-          <view class="jade-main-note">{{shouldRemind ? '记得查看余量' : '用油提醒'}}</view>
+          <view class="jade-main-field-label">{{shouldRemind ? '预计余量偏低' : '预计用油余量'}}</view>
           <view class="jade-focus-value" wx:if="{{remainPercent !== null}}">预计 {{remainPercent}}%</view>
-          <view class="jade-body" wx:else>{{loading ? '正在读取订单估算…' : (recordError ? '提醒暂不可用，请重试' : estimateSampleText)}}</view>
-          <view class="jade-main-note" wx:if="{{remainPercent !== null}}">日均 {{avgDailyText}} 升/日 · 仅供参考</view>
-          <view class="jade-body" wx:if="{{recordError}}">提醒暂不可用：{{recordError}}</view>
+          <view class="jade-body" wx:else>{{loading ? '正在读取订单估算…' : (recordError ? '估算暂不可用，请重试' : estimateSampleText)}}</view>
+          <view class="jade-main-note" wx:if="{{remainPercent !== null}}">约 {{oilEstimate.remainingLitres}} 升 · 日均用油 {{avgDailyText}} 升</view>
+          <view class="jade-main-note" wx:if="{{remainPercent !== null}}">按最近 5 次完成订单估算，仅供参考</view>
+          <view class="jade-main-note">微信低油提醒 · 暂不开放</view>
           <view class="jade-body jade-focus-debt" wx:if="{{debtText}}">当前欠款 {{debtText}} 元</view>
         </view>
         <view class="jade-main-panel"><button class="jade-button jade-main-primary" bindtap="onOpenRequest">我要加油</button></view>
@@ -50,12 +51,6 @@
           <view class="jade-focus-history" wx:if="{{profileExpanded}}">
             <view class="jade-body jade-gap">{{profileName || '姓名未填写'}}</view><view class="jade-main-note">{{profileAddress || '地址未填写'}}</view>
             <view class="jade-body jade-gap">当前代理：{{tenantText || '归属待刷新'}}</view>
-            <view class="jade-detail-row">
-              <text class="jade-main-field-label">微信低油提醒</text>
-              <switch checked="{{oilReminder.enabled}}" disabled="{{reminderBusy || !oilReminder.promptReached || !oilReminder.templateConfigured}}" bindchange="onOilReminderToggle" color="#2D6A55" aria-label="微信低油提醒" />
-            </view>
-            <view class="jade-main-note" wx:if="{{oilReminder && !oilReminder.templateConfigured}}">微信提醒模板尚未配置。</view>
-            <view class="jade-main-note" wx:elif="{{oilReminder && !oilReminder.promptReached}}">完成 5 次订单满 14 天后可开启。</view>
             <view class="jade-main-note" wx:if="{{changeState === 'pending'}}">等待 {{pendingToText}} 代理接受</view>
             <view class="jade-error jade-body" wx:if="{{attributionError}}">{{attributionError}}<button class="jade-main-link" bindtap="refreshAttribution">重试归属</button></view>
             <button class="jade-main-link jade-gap" bindtap="onToggleChangeForm" disabled="{{changeSubmitting || changeState === 'pending'}}">申请换代理 ›</button>

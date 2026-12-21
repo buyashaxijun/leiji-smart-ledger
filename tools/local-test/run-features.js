@@ -163,11 +163,11 @@ must('F-07', 'oilRecord/list: five-order estimate 15% DOES remind (threshold 20%
   actor: USER1,
   seed: withRecords(
     [
-      { _id: 'r1', user_openid: USER1, actualLitres: 80, recorded_at: new Date(Date.now() - 5.133333 * 86400000).toISOString() },
-      { _id: 'r2', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 4.133333 * 86400000).toISOString() },
-      { _id: 'r3', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 3.133333 * 86400000).toISOString() },
-      { _id: 'r4', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 2.133333 * 86400000).toISOString() },
-      { _id: 'r5', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 1.133333 * 86400000).toISOString() },
+      { _id: 'r1', request_id: 'order-1', user_openid: USER1, amount: 80, recorded_at: new Date(Date.now() - 5.133333 * 86400000).toISOString() },
+      { _id: 'r2', request_id: 'order-2', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 4.133333 * 86400000).toISOString() },
+      { _id: 'r3', request_id: 'order-3', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 3.133333 * 86400000).toISOString() },
+      { _id: 'r4', request_id: 'order-4', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 2.133333 * 86400000).toISOString() },
+      { _id: 'r5', request_id: 'order-5', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 1.133333 * 86400000).toISOString() },
     ],
     [user(ADMIN, 'admin'), user(USER1, 'user'), user(USER2, 'user'), user(STAFF1, 'staff')]
   ),
@@ -182,11 +182,11 @@ must('F-08', 'oilRecord/list: five-order estimate 50% does NOT remind', {
   actor: USER1,
   seed: withRecords(
     [
-      { _id: 'r1', user_openid: USER1, actualLitres: 80, recorded_at: new Date(Date.now() - 4.666667 * 86400000).toISOString() },
-      { _id: 'r2', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 3.666667 * 86400000).toISOString() },
-      { _id: 'r3', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 2.666667 * 86400000).toISOString() },
-      { _id: 'r4', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 1.666667 * 86400000).toISOString() },
-      { _id: 'r5', user_openid: USER1, actualLitres: 60, recorded_at: new Date(Date.now() - 0.666667 * 86400000).toISOString() },
+      { _id: 'r1', request_id: 'order-1', user_openid: USER1, amount: 80, recorded_at: new Date(Date.now() - 4.666667 * 86400000).toISOString() },
+      { _id: 'r2', request_id: 'order-2', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 3.666667 * 86400000).toISOString() },
+      { _id: 'r3', request_id: 'order-3', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 2.666667 * 86400000).toISOString() },
+      { _id: 'r4', request_id: 'order-4', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 1.666667 * 86400000).toISOString() },
+      { _id: 'r5', request_id: 'order-5', user_openid: USER1, amount: 60, recorded_at: new Date(Date.now() - 0.666667 * 86400000).toISOString() },
     ],
     [user(ADMIN, 'admin'), user(USER1, 'user'), user(USER2, 'user'), user(STAFF1, 'staff')]
   ),

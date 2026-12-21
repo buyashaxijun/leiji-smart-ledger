@@ -328,7 +328,7 @@ async function run() {
     assert(bindWxml.includes('bind-limit-warning'));
     assert(bindJs.includes('AGENT_MEMBER_LIMIT_REACHED'));
     assert(agentWxml.includes('data-part="agent-plan-summary"'));
-    assert(planJs.includes('尊贵会员') && planJs.includes('至尊会员'));
+    assert(planJs.includes('初级会员') && planJs.includes('高级会员'));
     assert(planWxml.includes('bindtap="onBuy"') && planWxml.includes('立即购买'));
     assert(planJs.includes('wx.requestVirtualPayment'));
     assert(planJs.includes('createMembershipOrder') && planJs.includes('queryMembershipOrder'));

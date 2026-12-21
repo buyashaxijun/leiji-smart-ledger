@@ -295,7 +295,9 @@ async function main() {
         pass: res.first.ok === true && res.first.data.cleared === 120 && res.first.data.ledgerCreated === true &&
           res.second.ok === true && res.second.data.cleared === 0 && entries.length === 1 && entries[0].amount === 120 &&
           entries[0].confirmed === true && entries[0].source_type === 'debt_settlement' &&
-          entries[0].settlement_key === 'debt_doc_openid_customer_12000' && target.debt_settled_total === 120,
+          /^ds_[a-f0-9]{40}$/.test(entries[0].settlement_key) &&
+          entries[0].settlement_key === entries[0]._id && entries[0]._id === res.first.data.ledgerId &&
+          target.debt_settled_total === 120,
         note: 'first=' + JSON.stringify(res.first.data) + ' second=' + JSON.stringify(res.second.data) +
           ' entries=' + entries.length + ' key=' + (entries[0] && entries[0].settlement_key),
       };

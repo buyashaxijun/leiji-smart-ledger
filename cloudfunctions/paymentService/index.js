@@ -21,7 +21,39 @@ function config() {
   };
 }
 function configured(c) { return !!(c.enabled && c.subMchId && c.envId); }
-function virtualConfig(planCode) {
+function productIdFor(planCode, term = 'month') {
+  const suffix = term === 'month' ? '' : '_' + term.toUpperCase();
+  return String(process.env['VIRTUAL_PAY_PRODUCT_' + planCode.toUpperCase() + suffix] || '').trim();
+}
+
+function available(card) {
+  if (card.term !== 'month' && process.env.MEMBERSHIP_LONG_CARDS_ENABLED !== '1') return false;
+  const id = productIdFor(card.planCode, card.term);
+  if (!id) return false;
+  let count = 0;
+  for (const code of ['premium', 'supreme']) {
+    for (const term of ['month', 'quarter', 'year']) {
+      if (productIdFor(code, term) === id) count++;
+    }
+  }
+  return count === 1;
+}
+
+async function listMembershipCards(loaded) {
+  await ownerTenantOf(loaded);
+  const cards = [];
+  for (const planCode of ['premium', 'supreme']) {
+    for (const term of ['month', 'quarter', 'year']) {
+      const card = membership.cardOf(planCode, term);
+      const config = virtualConfig(planCode, term);
+      if (config.enabled && config.queryEnabled && config.appid === loaded.wx.appid &&
+          virtualConfigured(config) && available(card)) cards.push(card);
+    }
+  }
+  return ok({ cards });
+}
+
+function virtualConfig(planCode, term) {
   const plan = membership.planOf(planCode);
   return {
     enabled: process.env.MEMBERSHIP_PAYMENT_ENABLED === '1',
@@ -29,13 +61,16 @@ function virtualConfig(planCode) {
     appSecret: String(process.env.WX_APP_SECRET || '').trim(),
     offerId: String(process.env.VIRTUAL_PAY_OFFER_ID || '').trim(),
     appKey: String(process.env.VIRTUAL_PAY_APP_KEY || '').trim(),
-    env: Number(process.env.VIRTUAL_PAY_ENV || 0),
-    productId: plan ? String(process.env['VIRTUAL_PAY_PRODUCT_' + plan.planCode.toUpperCase()] || '').trim() : '',
+    env: /^[01]$/.test(process.env.VIRTUAL_PAY_ENV || '') ? Number(process.env.VIRTUAL_PAY_ENV) : NaN,
+    productId: plan ? productIdFor(plan.planCode, term) : '',
     queryEnabled: process.env.VIRTUAL_PAY_QUERY_ENABLED !== '0',
   };
 }
 function virtualConfigured(c) {
-  return !!(c.enabled && c.appid && c.appSecret && c.offerId && c.appKey && c.productId && (c.env === 0 || c.env === 1));
+  // 项目 9 当前业务库不得接收沙箱会员权益。
+  const production = cloud.getWXContext().ENV === 'cloud1-d0g54l5o1508c879f';
+  return !!(c.appid && c.appSecret && c.offerId && c.appKey && c.productId &&
+    (c.env === 0 || (c.env === 1 && !production)));
 }
 function orderIdFor(accountId, clientRequestId) { return 'po_' + auth.hash(accountId + '\0' + clientRequestId).slice(0, 40); }
 function outTradeNoFor(accountId, clientRequestId) { return 'OT' + auth.hash(accountId + '\0' + clientRequestId).slice(0, 30); }
@@ -73,8 +108,15 @@ function membershipPayData(order, sessionKey, c) {
   };
 }
 
-function paidQueryRecord(query) {
-  return !!query && [2, 3, 4].includes(Number(query.status));
+async function paymentDoc(ref) {
+  try {
+    const result = await ref.get();
+    return result && result.data || null;
+  } catch (e) {
+    if (e && (e.code === 'DATABASE_DOCUMENT_NOT_EXIST' ||
+        /document.*(not exist|not found)/i.test(String(e.message || '')))) return null;
+    throw e;
+  }
 }
 
 async function applyMembershipOrder(orderId, proof, nowMs) {
@@ -100,45 +142,63 @@ async function applyMembershipOrder(orderId, proof, nowMs) {
         },
       });
     }
-    const applied = Object.assign({}, order, {
+    const patch = {
       status: 'applied',
       paidAt: Number(order.paidAt) || nowMs,
       appliedAt: nowMs,
+      membershipEndsAt: next.periodEndAt,
+      purchaseKind: next.lastPurchaseKind,
       wxOrderId: String(proof.wxOrderId || order.wxOrderId || ''),
       platformStatus: Number(proof.status) || Number(order.platformStatus) || 0,
       paidTime: Number(proof.paidTime) || Number(order.paidTime) || 0,
       updatedAt: nowMs,
       version: Math.max(1, Number(order.version) || 1) + 1,
-    });
-    await tx.collection('payment_orders').doc(String(orderId)).update({ data: applied });
-    return membershipPublic(applied);
+    };
+    await tx.collection('payment_orders').doc(String(orderId)).update({ data: patch });
+    return membershipPublic(Object.assign({}, order, patch));
   });
 }
 
+// 到期前可随时续费，发货时再按实际生效时间确定起算点。
+function purchaseKind(subscription, plan, now) {
+  if (!subscription) throw membership.error('SUBSCRIPTION_NOT_FOUND');
+  if (Number(subscription.activeMemberCount) > plan.memberLimit) throw membership.error('PLAN_CAPACITY_TOO_LOW');
+  if (!membership.planOf(subscription.planCode) || !(Number(subscription.periodEndAt) > now)) return 'new';
+  if (subscription.planCode === plan.planCode) return 'renew';
+  return plan.planCode === 'supreme' ? 'upgrade' : 'change';
+}
+
 async function createMembershipOrder(event, loaded, id) {
-  const plan = membership.planOf(event.planCode);
+  const plan = membership.cardOf(event.planCode, event.term);
   if (!plan || typeof event.loginCode !== 'string' || !event.loginCode ||
       !/^[A-Za-z0-9_-]{16,128}$/.test(String(event.clientRequestId || ''))) {
     return fail('INVALID_PARAM', id, false);
   }
   const tenantId = await ownerTenantOf(loaded);
-  const c = virtualConfig(plan.planCode);
-  if (!virtualConfigured(c)) return fail('PAYMENT_NOT_ENABLED', id, false);
+  const c = virtualConfig(plan.planCode, plan.term);
+  if (!c.enabled || !c.queryEnabled || c.appid !== loaded.wx.appid ||
+      !available(plan) ||
+      !virtualConfigured(c)) return fail('PAYMENT_NOT_ENABLED', id, false);
   const subscriptionDoc = await db.collection('tenant_subscriptions').doc(tenantId).get().catch(function () { return null; });
   const subscription = subscriptionDoc && subscriptionDoc.data;
   if (!subscription) return fail('SUBSCRIPTION_NOT_FOUND', id, false);
   if (Number(subscription.activeMemberCount) > plan.memberLimit) return fail('PLAN_CAPACITY_TOO_LOW', id, false);
 
   const identity = membership.orderIdentity(loaded.account._id, event.clientRequestId);
-  const existing = await getOrder(identity.orderId);
-  const requestHash = auth.hash([tenantId, plan.planCode, event.clientRequestId].join('\0'));
-  let order = existing;
-  if (order) {
-    if (order.accountId !== loaded.account._id || order.tenantId !== tenantId ||
-        order.planCode !== plan.planCode || order.requestHash !== requestHash) {
-      return fail('IDEMPOTENCY_CONFLICT', id, false);
-    }
-  } else {
+  const login = await virtualPay.code2Session({
+    appid: c.appid, appSecret: c.appSecret, loginCode: event.loginCode,
+  });
+  if (login.openid !== loaded.wx.openid) return fail('AUTH_FAILED', id, false);
+  const cardKey = plan.term === 'month' ? plan.planCode : plan.planCode + '_' + plan.term;
+  const requestHash = auth.hash([tenantId, cardKey, event.clientRequestId].join('\0'));
+  // 并发重试必须在同一事务内读旧单，不能将已发货订单重新写成待付款。
+  const order = await db.runTransaction(async function (tx) {
+    const ref = tx.collection('payment_orders').doc(identity.orderId);
+    const existing = await paymentDoc(ref);
+    if (existing && (existing.status !== 'pending' || existing.requestHash !== requestHash)) return existing;
+    const current = await paymentDoc(tx.collection('tenant_subscriptions').doc(tenantId));
+    const kind = purchaseKind(current, plan, Date.now());
+    if (existing) return existing;
     const signData = membership.signDataText({
       offerId: c.offerId,
       env: c.env,
@@ -148,8 +208,7 @@ async function createMembershipOrder(event, loaded, id) {
       attach: identity.orderId,
     });
     const now = Date.now();
-    order = {
-      _id: identity.orderId,
+    const data = {
       accountId: loaded.account._id,
       accountRef: loaded.account._id,
       tenantId: tenantId,
@@ -160,6 +219,8 @@ async function createMembershipOrder(event, loaded, id) {
       purpose: 'membership_' + plan.planCode,
       planCode: plan.planCode,
       planName: plan.planName,
+      term: plan.term,
+      purchaseKind: kind,
       durationDays: plan.durationDays,
       memberLimit: plan.memberLimit,
       productId: c.productId,
@@ -174,20 +235,51 @@ async function createMembershipOrder(event, loaded, id) {
       createdAt: now,
       updatedAt: now,
     };
-    await db.collection('payment_orders').doc(identity.orderId).set({ data: order });
-  }
-  const login = await virtualPay.code2Session({
-    appid: c.appid,
-    appSecret: c.appSecret,
-    loginCode: event.loginCode,
+    await ref.set({data: data});
+    return Object.assign({_id: identity.orderId}, data);
   });
-  if (login.openid !== loaded.wx.openid) return fail('AUTH_FAILED', id, false);
+  if (order.accountId !== loaded.account._id || order.tenantId !== tenantId ||
+      order.planCode !== plan.planCode || (order.term || 'month') !== plan.term || order.requestHash !== requestHash ||
+      order.payerOpenId !== loaded.wx.openid || order.env !== c.env ||
+      order.productId !== c.productId || order.offerId !== c.offerId ||
+      order.amountCents !== plan.priceCents) return fail('IDEMPOTENCY_CONFLICT', id, false);
   if (order.status === 'applied' || order.status === 'paid') {
     return ok(Object.assign(membershipPublic(order), { payData: null }));
   }
   return ok(Object.assign(membershipPublic(order), {
     payData: membershipPayData(order, login.sessionKey, c),
+    renewalTemplateId: renewalTemplateId(),
   }));
+}
+
+function renewalTemplateId() {
+  const template = String(process.env.MEMBERSHIP_REMINDER_TEMPLATE_ID || '').trim();
+  return process.env.MEMBERSHIP_REMINDER_ENABLED === '1' && /^[a-zA-Z0-9_-]{1,128}$/.test(template) ? template : '';
+}
+
+// 登记意愿与发货可任意先后。定时任务仅处理已发货的最新订单。
+async function subscribeRenewalReminder(event, loaded, id) {
+  const template = renewalTemplateId();
+  if (!template || template !== event.templateId || typeof event.orderId !== 'string' ||
+      !/^vpm_[0-9a-f]{36}$/.test(event.orderId)) return fail('INVALID_PARAM', id, false);
+  const tenantId = await ownerTenantOf(loaded);
+  return db.runTransaction(async function (tx) {
+    const ref = tx.collection('payment_orders').doc(event.orderId);
+    const order = await paymentDoc(ref);
+    if (!order || order.tenantId !== tenantId || order.accountId !== loaded.account._id ||
+        order.payerOpenId !== loaded.wx.openid || !membership.planOf(order.planCode) ||
+        order.purpose !== 'membership_' + order.planCode || !['pending', 'applied'].includes(order.status)) {
+      return fail('FORBIDDEN', id, false);
+    }
+    if (!order.renewalState) {
+      await ref.update({ data: {
+        renewalState: 'waiting', renewalTemplateId: template, renewalAcceptedAt: Date.now(),
+      } });
+    } else if (order.renewalState !== 'waiting' || order.renewalTemplateId !== template) {
+      return fail('INVALID_PARAM', id, false);
+    }
+    return ok({ registered: true });
+  });
 }
 
 async function queryMembershipOrder(event, loaded, id) {
@@ -197,8 +289,12 @@ async function queryMembershipOrder(event, loaded, id) {
     return fail('NOT_FOUND', id, false);
   }
   if (order.status === 'applied') return ok(membershipPublic(order));
-  const c = virtualConfig(order.planCode);
-  if (!virtualConfigured(c) || !c.queryEnabled) return fail('PAYMENT_NOT_ENABLED', id, false);
+  if (!membership.cardOf(order.planCode, order.term)) return fail('PAYMENT_MISMATCH', id, false);
+  const c = virtualConfig(order.planCode, order.term);
+  // 停开新单后仍允许已有订单查单。环境、账号及支付人不能混用。
+  if (!virtualConfigured(c) || !c.queryEnabled || c.appid !== loaded.wx.appid) return fail('PAYMENT_NOT_ENABLED', id, false);
+  if (order.payerOpenId !== loaded.wx.openid || order.env !== c.env ||
+      order.offerId !== c.offerId || order.productId !== c.productId) return fail('PAYMENT_MISMATCH', id, false);
   let query;
   try {
     query = await virtualPay.queryOrder({
@@ -214,7 +310,10 @@ async function queryMembershipOrder(event, loaded, id) {
   }
   if (query.orderId !== order.outTradeNo) return fail('PAYMENT_MISMATCH', id, false);
   if (Number(query.orderFee) !== Number(order.amountCents)) return fail('PAYMENT_MISMATCH', id, false);
-  if (!paidQueryRecord(query)) {
+  if (query.status === 2 && (query.paidFee !== order.amountCents || !query.wxOrderId ||
+      ![0, 7].includes(query.orderType))) return fail('PAYMENT_MISMATCH', id, false);
+  // 3 发货中、4 已发货均不能作为补发依据。未找到本地发货记录时待核对。
+  if (query.status !== 2) {
     return ok(Object.assign(membershipPublic(order), {
       platformStatus: query.status,
       paid: false,
@@ -298,7 +397,9 @@ exports.main = async function (event = {}) {
     const fields = {
       createOwnerTestOrder: ['schemaVersion', 'action', 'sessionToken', 'clientRequestId'],
       queryTestOrder: ['schemaVersion', 'action', 'sessionToken', 'orderId'],
-      createMembershipOrder: ['schemaVersion', 'action', 'sessionToken', 'planCode', 'loginCode', 'clientRequestId'],
+      listMembershipCards: ['schemaVersion', 'action', 'sessionToken'],
+      createMembershipOrder: ['schemaVersion', 'action', 'sessionToken', 'planCode', 'term', 'loginCode', 'clientRequestId'],
+      subscribeRenewalReminder: ['schemaVersion', 'action', 'sessionToken', 'orderId', 'templateId'],
       queryMembershipOrder: ['schemaVersion', 'action', 'sessionToken', 'orderId'],
     };
     const allowed = fields[event.action];
@@ -308,7 +409,9 @@ exports.main = async function (event = {}) {
     if (loaded.error) return fail(loaded.error, id, false);
     if (event.action === 'createOwnerTestOrder') return await createOwnerTestOrder(event, loaded, id);
     if (event.action === 'queryTestOrder') return await queryOwnerTestOrder(event, loaded, id);
+    if (event.action === 'listMembershipCards') return await listMembershipCards(loaded);
     if (event.action === 'createMembershipOrder') return await createMembershipOrder(event, loaded, id);
+    if (event.action === 'subscribeRenewalReminder') return await subscribeRenewalReminder(event, loaded, id);
     if (event.action === 'queryMembershipOrder') return await queryMembershipOrder(event, loaded, id);
     return fail('INVALID_PARAM', id, false);
   } catch (err) {

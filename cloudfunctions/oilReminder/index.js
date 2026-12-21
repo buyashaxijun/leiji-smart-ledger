@@ -327,6 +327,7 @@ function emptySummary() {
 }
 
 exports.main = async function main() {
+  if (process.env.OIL_REMINDER_ENABLED !== '1') return { disabled: true, sent: 0 };
   const nowMs = clock();
   const today = shanghaiDateKey(nowMs);
   const templateId = String(process.env.OIL_REMINDER_TEMPLATE_ID || '').trim();

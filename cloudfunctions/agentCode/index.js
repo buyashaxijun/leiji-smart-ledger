@@ -30,7 +30,7 @@ const DEFAULT_DAYS = 30;
 const CODE_RE = /^[A-Z0-9]{6}$/;
 const LOG_MAX = 20;
 const PLAN_LIMITS = Object.freeze({ free: 10, premium: 100, supreme: 1000 });
-const PLAN_NAMES = Object.freeze({ free: '免费版', premium: '尊贵会员', supreme: '至尊会员' });
+const PLAN_NAMES = Object.freeze({ free: '免费版', premium: '初级会员', supreme: '高级会员' });
 
 /* ===================== B03：推广签名（receipt-B03-start-addendum 裁定4） =====================
  * REFERRAL_TOKEN_SECRET（环境变量；不入库、不下发、不进日志/错误/响应）。
@@ -217,6 +217,12 @@ async function handleReferralCode(event) {
   }
 }
 
+function expiryText(row) {
+  const end = Number(row.periodEndAt);
+  if (row.planCode === 'free' || !Number.isSafeInteger(end) || end <= 0 || end > 8640000000000000 - 28800000) return '';
+  return new Date(end + 28800000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
 function effectiveSubscription(row, now) {
   if (!row || !PLAN_LIMITS[row.planCode]) return null;
   const expired = row.planCode !== 'free' && Number(row.periodEndAt) > 0 && Number(row.periodEndAt) <= now;
@@ -229,6 +235,7 @@ function effectiveSubscription(row, now) {
     memberLimit: memberLimit,
     activeMemberCount: activeMemberCount,
     remaining: Math.max(0, memberLimit - activeMemberCount),
+    expiryText: expiryText(row),
     expiredPaidPlan: expired ? row.planCode : null,
     periodStartAt: row.periodStartAt || null,
     periodEndAt: row.periodEndAt || null,
@@ -770,6 +777,7 @@ exports.main = async (event = {}) => {
 
 // B03：测试专用注入（生产不调用；密钥/构造器不暴露给前端）。
 exports._test = {
+  effectiveSubscription,
   setReferralSecret: function (value) {
     referralSecret = value === undefined || value === null ? '' : String(value);
   },

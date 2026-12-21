@@ -1,5 +1,40 @@
 # 验证记录
 
+## 2026-12-21 R11 会员与用油提醒
+
+- 15:56 新环境复查。官方 cli.bat cloud env list --project <项目9> 退出 0，同时列出 cloud1、test。对返回的 test 环境 ID 执行 cli.bat cloud functions list，退出 0，无函数名。未变更默认环境、云配置、数据库或消息推送。
+- Git 交付前按需求方指示复跑 27 套离线测试，全部退出 0。摘要见本地 `output/r11-git-20261221/test-results.json`。Git 同步范围仅限 R10、R11 的本地实现和文档，未部署或实付。
+
+- 15:43 只读查询。wechatide cloud_env_list 授权超时，改用官方 cli.bat cloud env list --project <项目9> 返回 0，仅列出 cloud1-d0g54l5o1508c879f。cli.bat cloud functions list --env cloud1-d0g54l5o1508c879f --project <项目9> 返回 0，过滤函数名得到 paymentCallback、paymentService，未见 membershipReminder。未查密钥与业务数据，未验证部署权限、版本、路由或实际支付。
+
+- 基础配置复核。Node 读取 project.config.json 对照截图 AppID，一致。提取配置清单内 6 个不同商品 ID，生成本地非密钥核对单。静态核对 utils/config.js 和两函数的沙箱限制。未连接云端、变更开关、发布或扣款。
+
+- 2026-12-21 道具截图复核。Node 分别调用 paymentService 与 paymentCallback 的 cardOf，6 项价格一致，月卡 30 天、年卡 365 天，两个 _120 道具均对应 90 天，需求方已确认季卡为 90 天。重新执行 `node tools/local-test/jade-v2-1/run-membership-payment.js` 得到 PASS=25 FAIL=0 MOCK_ONLY。未操作后台商品图、发布、部署或扣款。
+
+- [任务书](../tasks/r11-membership-reminders-20261221.md) · [配置与验证清单](migration/r10-payment-checklist.md)。本地日志目录 `output/r11-20261221/`。保留 R10 未提交改动。
+- PowerShell 5.1 和 7 各运行 `-NoProfile -ExecutionPolicy Bypass -File tools/selfcheck.ps1`，原版退出 0，FAIL=0 / WARN=2。原版启动后又按最终要求调整了续费规则、套餐及用油展示，最终代码以 R10 两份提前过滤排除目录的自检副本复跑，均退出 0，FAIL=0 / WARN=2。警告为未匹配样式类和未见页面调用的接口。初次页面 P-50 标签刻度失败，调整预计余量标签后重跑 203/0。初次过滤复查 F-07、F-08 缺少订单关联，R7-G07 联动失败。对照 complete-v2 的 request_id、amount 更新测试种子后，原 15% 和 50% 阈值断言通过。
+- `NODE_OPTIONS=--require=./output/r11-20261221/redirect.cjs node <suite>`，路径和结果见 test-results.json。27 套全部退出 0，26 套共 755 PASS / 0 FAIL（含重叠），正常流程另 180/180。另用 run-jade-user.js 导出的 cases 和 runLocal 筛选 JU-39 至 JU-45、JU-98，8/8。未运行整套旧版 JU。
+- run-membership-payment 25/0，run-r7-plan-page 8/0。包括 6 种固定金额与时长、重复请求更换周期、长周期关闭、查单与发货、到期前 1 毫秒与到期瞬间、跨期到账、提前续费替代旧提醒、拒绝授权与发送失败。run-r11-fuel 1/0，run-r5-pages 16/0，run-r8-oil-reminder 7/0。测试默认关闭及隔离环境中显式开启的旧逻辑。
+- `node tools/check-markdown-links.cjs` 输出 MARKDOWN_LINKS_OK，`git diff --check` 退出 0。未部署或回读，未运行微信编译、微信消息实发、真实扣款、云端并发、预览或双端真机，无独立审查。
+
+## 2026-12-20 R10 账务修复与会员支付准备
+
+- PowerShell 5.1 和 7 各执行 `-NoProfile -ExecutionPolicy Bypass -File tools/selfcheck.ps1`，原版均退出 0，FAIL=0 / WARN=2（未匹配样式类、未发现页面调用的接口）。原版启动后有支付保护与测试补充，已对最终改动逐文件复查语法、重跑 24 套并以提前过滤排除目录的两份副本复验，均通过。`node tools/check-markdown-links.cjs` 输出 MARKDOWN_LINKS_OK，`git diff --check` 退出 0。
+
+- [本轮范围](../tasks/r10-ledger-payment-20261220.md)与[签约后配置清单](migration/r10-payment-checklist.md)。本地证据目录为 `output/r10-20261220/`。上一轮核查原版 selfcheck 延后返回，PowerShell 5.1 和 7 均为退出 0、FAIL=0 / WARN=2，纠正此前未返回快照。
+- `node --require ./output/r10-20261220/redirect.cjs <suite>`，suite 路径见同目录 test-results.json。24 套退出 0，23 套合计 729 PASS / 0 FAIL（存在重叠），另 180 条流程 180 PASS / 0 BUG / 0 harnessError。首轮旧 L-16 断言写死金额 ID、R6 页面要求保留到账提示，调整键断言、恢复提示后全量重跑通过。原始摘要见 first-pass。
+- `run-r10-ledger` 6/0，500+100 两笔回款保留、通用删除拒绝且新增 200 可见、999/1000 分组对照通过。R9 48/0、12/0、4/0，R8 37/0，R7 12/0，账本 46/0。R9-D05-08 同时断言关联单拒绝和独立旧记录可删。
+- `run-r5-entry` 11/0，`run-membership-payment` 18/0，`run-r7-plan-page` 6/0。首次模拟正式库时测试登录环境未同步，返回 AUTH_FAILED，同步测试配置后通过。`node output/r10-20261220/page-integration.cjs` 先按实际页面完成老板身份切换，关闭下单、发货推送、断网重进 3/3 通过。使用真实本地处理函数和页面 JS，微信、网络、数据库均为替身。
+- `node --check` 最终 14 个改动 JS 通过。未查询当前云端配置、部署、编译、真实扣款、退款、真机、真云并发、独立审查或发布。业务库中是否存在历史错账未核实。
+
+## 2026-12-20 项目 9 进度与缺陷核查
+
+- `git rev-parse HEAD`、`git rev-parse origin/main` 均为 `4bc3ad36e88180481dbeafd4a51acf25372ca289`（本地引用）。核查前 `git status -sb` 仅 docs/70、76、80 已修改。未执行远端同步、部署、真实云写入、微信编译、真机或独立 C 审查。
+- `Get-FileHash` 和文件长度比对 R9 的 `deploy-r9-20261129/final-readback.json`，userList 11/11、oilRecord 7/7、ledgerList 6/6 匹配历史清单。R8 两个入口与 12 月 1 日预检哈希相同。未重新查询云端。
+- `node --require ./output/audit-20261220/redirect.cjs tools/local-test/<套件路径>.js`，其中固定写入历史 R8 输出的套件由预加载脚本改存本轮目录。20 套合计 695 PASS / 1 FAIL（有重叠，明细在 `output/audit-20261220/suites.csv`）。R5 入口 10/1，失败为 `run-r5-entry.js:87` 对整个支付文件的字符串断言。R7 12/0，R8 37/0，R9 结清 48/0、写入矩阵 12/0、页面 4/0。另跑 `run-normal-flow-12.js` 得 180 PASS / 0 BUG / 0 harnessError。
+- `node output/audit-20261220/repro.cjs` 输出 7 组复现与对照，再跑三次结果逐组相同。AUD-01 有效回款 [100]，累计 600。AUD-02 作废 RELATED_DEBT_CONFLICT，通用删除成功，新增欠款 200 显示 0，对照 200。AUD-03 欠款分组内外分别结清 600 和 0，已结清分组内外分别再次记账 0 和 600。仅内存替身，见本地 `output/audit-20261220/repro.log`。
+- `powershell` 和 `pwsh` 执行 `-NoProfile -ExecutionPolicy Bypass -File tools/selfcheck.ps1` 超过 300 秒仍未返回。改用本轮目录的 `tree-filter-powershell.ps1` 和 `tree-filter-pwsh.ps1`，在递归前过滤原排除目录并指向原 tools。两份临时副本均退出 0，FAIL=0 / WARN=2（样式类、页面未调用的接口），275 个 JS、139 个 JSON、39 个页面、23 个函数通过静态检查。
+
 ## 2026-11-29 R9 欠款结清并发快照部署与回读
 
 - 任务：[R9补丁书](../tasks/r9-debt-settle-race-20261129.md)；缺陷`R8-DEBT-01 / ADV-DEBT-SETTLE-STALE / P1`。基线HEAD`792a891`，七个产品文件字节/SHA与任务书一致。

@@ -29,7 +29,7 @@ const a04Session = require('../../../utils/session-state');
 Page(feedback.mix(dialog.mix({
   data: { loading: true, identityReady: false, errorMessage: '', recordError: '', attributionError: '',
     shouldRemind: false, remainPercent: null, warnPercent: CONFIG.oil.warnPercent, latestText: '', debtText: '',
-    oilEstimate: null, oilReminder: null, avgDailyText: '', estimateSampleText: '', reminderBusy: false,
+    oilEstimate: null, avgDailyText: '', estimateSampleText: '',
     list: [], recordState: 'loading', historyExpanded: false, navRole: '', navActive: 'home',
     agentName: '', profileName: '', profileAddress: '', profileExpanded: false, keyboardHeight: 0, tenantText: '', changeState: '', pendingToText: '',
     changeForm: { show: false, code: '' }, changeSubmitting: false,
@@ -43,8 +43,8 @@ Page(feedback.mix(dialog.mix({
       this._attrSeq = (this._attrSeq || 0) + 1;
       this.setData({ identityReady: false, loading: false, recordState: 'unavailable', historyExpanded: false, navRole: '', list: [],
         agentName: '', tenantText: '', profileName: '', profileAddress: '', debtText: '', latestText: '',
-        remainPercent: null, shouldRemind: false, oilEstimate: null, oilReminder: null, avgDailyText: '', estimateSampleText: '',
-        reminderBusy: false, changeState: '', pendingToText: '', profileExpanded: false, keyboardHeight: 0,
+        remainPercent: null, shouldRemind: false, oilEstimate: null, avgDailyText: '', estimateSampleText: '',
+        changeState: '', pendingToText: '', profileExpanded: false, keyboardHeight: 0,
         changeForm: { show: false, code: '' }, changeSubmitting: false,
         changeResolved: emptyChangeCode(), changeResolving: false, changeErrorText: '',
         couponText: '',
@@ -151,13 +151,11 @@ Page(feedback.mix(dialog.mix({
       if (!session.alive(this, ticket) || seq !== this._recordSeq) return;
       if (!Array.isArray(data.list)) throw new Error('个人记录格式异常，请重试');
       const estimate = data.oilEstimate && data.oilEstimate.eligible ? data.oilEstimate : null;
-      const reminder = data.oilReminder || null;
-      const view = { loading: false, recordState: data.list.length ? 'ready' : 'empty', shouldRemind: !!data.shouldRemind,
+      const view = { loading: false, recordState: data.list.length ? 'ready' : 'empty', shouldRemind: !!estimate && !!data.shouldRemind,
         oilEstimate: estimate,
-        oilReminder: reminder,
         remainPercent: estimate ? Number(estimate.remainPercent) : null,
         avgDailyText: estimate ? formatNumber(estimate.avgDailyLitres) : '',
-        estimateSampleText: estimate ? '最近5次完成订单估算 · 仅供参考' : '完成5次有效订单后开始估算',
+        estimateSampleText: estimate ? '最近5次完成订单估算 · 仅供参考' : (data.oilEstimate && data.oilEstimate.reason === 'INSUFFICIENT_TIME' ? '订单时间跨度不足，暂时无法估算' : '完成5次有效订单后开始估算'),
         warnPercent: data.warnPercent || CONFIG.oil.warnPercent, latestText: data.latest ? formatDateTime(data.latest.recorded_at).slice(0, 10) : '',
         list: data.list.map(item => ({ _id: item._id, amountText: formatNumber(item.amount),
           remainText: item.remain === null || item.remain === undefined ? '-' : formatNumber(item.remain),
@@ -167,11 +165,10 @@ Page(feedback.mix(dialog.mix({
       delete cached.debtText;
       cache.write('home', cached, ticket);
       cache.clearDirty('home');
-      await this.maybePromptOilReminder();
     } catch (err) {
       if (!session.alive(this, ticket) || seq !== this._recordSeq) return;
       if (err.code === 'FORBIDDEN') { session.updateSession({}); return; }
-      this.setData({ loading: false, recordState: 'error', recordError: err.message || '记录加载失败，请重试' }); toastError(err);
+      this.setData({ loading: false, recordState: 'error', oilEstimate: null, remainPercent: null, shouldRemind: false, recordError: err.message || '记录加载失败，请重试' }); toastError(err);
     }
   },
 
@@ -187,89 +184,6 @@ Page(feedback.mix(dialog.mix({
     } catch (err) {
       // 欠款读取失败保留明确未知，不把旧缓存当成已结清。
       if (session.alive(this, ticket) && seq === this._debtSeq) this.setData({ debtText: '' });
-    }
-  },
-
-  async requestOilReminderSubscription() {
-    const reminder = this.data.oilReminder || {};
-    const templateId = String(reminder.templateId || '');
-    if (!templateId || typeof wx.requestSubscribeMessage !== 'function') return false;
-    const result = await wx.requestSubscribeMessage({ tmplIds: [templateId] });
-    return !!result && result[templateId] === 'accept';
-  },
-
-  async updateOilReminder(patch) {
-    if (this.data.reminderBusy) return null;
-    this.setData({ reminderBusy: true });
-    try {
-      const data = await call('oilRecord', Object.assign({ action: 'updateOilReminder' }, patch));
-      if (data && data.oilEstimate) {
-        this.setData({
-          oilEstimate: data.oilEstimate.eligible ? data.oilEstimate : null,
-          oilReminder: data.oilReminder || this.data.oilReminder,
-          remainPercent: data.oilEstimate.eligible ? Number(data.oilEstimate.remainPercent) : null,
-          avgDailyText: data.oilEstimate.eligible ? formatNumber(data.oilEstimate.avgDailyLitres) : '',
-          shouldRemind: !!data.oilEstimate.shouldRemind,
-        });
-      }
-      return data;
-    } catch (err) {
-      toastError(err);
-      return null;
-    } finally {
-      if (!this._unloaded) this.setData({ reminderBusy: false });
-    }
-  },
-
-  async maybePromptOilReminder() {
-    const reminder = this.data.oilReminder || {};
-    if (this._oilPromptShown || !reminder.promptDue || !reminder.templateConfigured) return;
-    this._oilPromptShown = true;
-    const answer = await this.openDialog({
-      title: '开启微信用油提醒？',
-      subject: '已完成最近 5 次订单估算',
-      message: '达到低油量时会通过微信订阅消息提醒。只有点击开启并完成微信授权后才会发送。',
-      confirmText: '开启微信提醒',
-      cancelText: '以后再说',
-    });
-    if (!answer.confirm) {
-      await this.updateOilReminder({ prompted: true, enabled: false, authorizationState: 'unknown' });
-      return;
-    }
-    try {
-      const accepted = await this.requestOilReminderSubscription();
-      await this.updateOilReminder({
-        prompted: true,
-        enabled: accepted,
-        authorizationState: accepted ? 'accepted' : 'rejected',
-      });
-      wx.showToast({ title: accepted ? '已开启微信提醒' : '未获得微信提醒授权', icon: 'none' });
-    } catch (err) {
-      await this.updateOilReminder({ prompted: true, enabled: false, authorizationState: 'rejected' });
-      wx.showToast({ title: '微信提醒授权未完成', icon: 'none' });
-    }
-  },
-
-  async onOilReminderToggle(e) {
-    if (this.data.reminderBusy) return;
-    const reminder = this.data.oilReminder || {};
-    const next = !!(e && e.detail && e.detail.value);
-    if (next && (!reminder.promptReached || !reminder.templateConfigured)) {
-      this.setData({ 'oilReminder.enabled': false });
-      wx.showToast({ title: reminder.templateConfigured ? '完成5次订单满14天后可开启' : '微信提醒模板尚未配置', icon: 'none' });
-      return;
-    }
-    if (!next) {
-      await this.updateOilReminder({ enabled: false });
-      return;
-    }
-    try {
-      const accepted = await this.requestOilReminderSubscription();
-      await this.updateOilReminder({ prompted: true, enabled: accepted, authorizationState: accepted ? 'accepted' : 'rejected' });
-      if (!accepted) wx.showToast({ title: '未获得微信提醒授权', icon: 'none' });
-    } catch (err) {
-      await this.updateOilReminder({ prompted: true, enabled: false, authorizationState: 'rejected' });
-      wx.showToast({ title: '微信提醒授权未完成', icon: 'none' });
     }
   },
 

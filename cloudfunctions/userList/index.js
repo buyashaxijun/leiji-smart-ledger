@@ -249,12 +249,9 @@ async function v2LoadTenantUsers(tenantId) {
 
 /** 每客户欠款和（元）：oil_records(confirmed!==false ∧ deleted!==true) 按 user_openid 分组。 */
 async function v2DebtMap(tenantId) {
-  const $ = db.command.aggregate;
-  const res = await db.collection(C.COLLECTION_OIL_RECORDS).aggregate()
-    .match({ tenant_id: tenantId, confirmed: db.command.neq(false), deleted: db.command.neq(true) })
-    .group({ _id: '$user_openid', debt: $.sum('$debt_amount') })
-    .limit(1000)
-    .end();
+  const res = await moneyGroups(C.COLLECTION_OIL_RECORDS,
+    { tenant_id: tenantId, confirmed: db.command.neq(false), deleted: db.command.neq(true) },
+    'user_openid', 'debt_amount', 'debt');
   const out = {};
   (res.list || []).forEach(function (row) {
     if (row._id) out[row._id] = Number(row.debt) || 0;
@@ -1569,27 +1566,56 @@ function monthStart() {
  *      ③ 本月收款合计（先 match `recorded_at >= 月初`，再 group 求和）
  *    合并 ①② 时按客户兜底为 0；聚合结果里的 openid 只做内部 map 的 key，不下发前端。
  */
+async function moneyGroups(collection, where, groupKey, amountKey, alias) {
+  const result = await db.collection(collection).aggregate().match(where)
+    .group({ _id: '$' + groupKey, [alias]: db.command.aggregate.sum('$' + amountKey) })
+    .limit(1000).end();
+  if (!Array.isArray(result.list)) throw new Error('AGGREGATION_INCOMPLETE');
+  if (result.list.length < 1000) return result;
+  // 满页可能已截断。按文档主键游标重算，避免两份聚合的分组顺序不同。
+  const cents = new Map();
+  let cursor = '';
+  for (;;) {
+    const filter = cursor ? Object.assign({}, where, { _id: db.command.gt(cursor) }) : where;
+    let query = db.collection(collection).where(filter).orderBy('_id', 'asc').limit(100);
+    if (typeof query.field === 'function') query = query.field({ _id: true, [groupKey]: true, [amountKey]: true });
+    const page = (await query.get()).data;
+    if (!Array.isArray(page)) throw new Error('AGGREGATION_INCOMPLETE');
+    for (const row of page) {
+      const key = row[groupKey];
+      if (key) cents.set(key, (cents.get(key) || 0) + Math.round(Number(row[amountKey] || 0) * 100));
+    }
+    if (page.length < 100) break;
+    const last = page[page.length - 1]._id;
+    if (!last || cursor === last) throw new Error('AGGREGATION_INCOMPLETE');
+    cursor = last;
+  }
+  return { list: Array.from(cents, ([key, value]) => ({ _id: key, [alias]: value / 100 })) };
+}
+
+// 写路径永远只查目标租户和客户，兼容同一客户的多条 users 投影。
+async function outstandingFor(scope, openid) {
+  const [records, users] = await Promise.all([
+    moneyGroups(C.COLLECTION_OIL_RECORDS, Object.assign(ownTenant(scope), {
+      user_openid: openid, confirmed: db.command.neq(false), deleted: db.command.neq(true),
+    }), 'user_openid', 'debt_amount', 'debt'),
+    moneyGroups(C.COLLECTION_USERS, Object.assign(ownTenant(scope), { _openid: openid }),
+      '_openid', 'debt_settled_total', 'settled'),
+  ]);
+  const debt = Math.round(Number((records.list[0] || {}).debt || 0) * 100);
+  const settled = Math.round(Number((users.list[0] || {}).settled || 0) * 100);
+  if (!Number.isSafeInteger(debt) || !Number.isSafeInteger(settled)) throw new Error('INVALID_DEBT');
+  return Math.max(0, debt - settled) / 100;
+}
+
 async function debtReport(scope) {
   const $ = db.command.aggregate;
-  // 第 22 轮：三段聚合全部卡租户（平台超管读时放宽）—— 这是最容易被漏的地方，逐个点名
   const tenantOrNone = scope && scope.platformAdmin ? {} : ownTenant(scope);
   const [debtRes, settledRes, paidRes] = await Promise.all([
-    db.collection(C.COLLECTION_OIL_RECORDS)
-      .aggregate()
-      // 第 6 轮：账面只算**已确认**的记账（confirmed !== false；缺字段 = 旧数据 = 已确认）
-      // 第 24 轮 hotfix：软删的记录不再计入管理端欠款
-      .match(Object.assign({ confirmed: db.command.neq(false), deleted: db.command.neq(true) }, tenantOrNone))
-      .group({ _id: '$user_openid', debt: $.sum('$debt_amount') })
-      // ⚠️ 必须显式 limit：真云聚合**默认只回 20 组**（C 第 4 轮 R4-C-01）。
-      //    少了这一句，客户数 >20 时账面总额漏算、第 21 个之后的"已结清"丢失（欠款被高估）。
-      .limit(1000)
-      .end(),
-    db.collection(C.COLLECTION_USERS)
-      .aggregate()
-      .match(Object.assign({}, tenantOrNone))
-      .group({ _id: '$_openid', settled: $.sum('$debt_settled_total') })
-      .limit(1000) // 同上：不写就被截断成 20 组
-      .end(),
+    moneyGroups(C.COLLECTION_OIL_RECORDS,
+      Object.assign({ confirmed: db.command.neq(false), deleted: db.command.neq(true) }, tenantOrNone),
+      'user_openid', 'debt_amount', 'debt'),
+    moneyGroups(C.COLLECTION_USERS, tenantOrNone, '_openid', 'debt_settled_total', 'settled'),
     db.collection(C.COLLECTION_OIL_RECORDS)
       .aggregate()
       .match(Object.assign(
@@ -1942,8 +1968,7 @@ exports.main = async (event = {}) => {
       }
 
       const stateAtStart = await debtState.readDebtState(db, scope.tenantId, target._openid);
-      const debt = await debtReport(scope);
-      const cleared = debt.byUser[target._openid] || 0;
+      const cleared = await outstandingFor(scope, target._openid);
       const stateBefore = await debtState.readDebtState(db, scope.tenantId, target._openid);
       const expectedRevision = stateBefore.revision;
       if (expectedRevision !== stateAtStart.revision) {
@@ -1964,10 +1989,9 @@ exports.main = async (event = {}) => {
       }
 
       const settledBefore = Number(target.debt_settled_total) || 0;
-      const settledAfter = settledBefore + cleared;
-      // 单调递增的结清累计额进入文档 id：同一笔重试只能落到同一条账，天然幂等。
-      const ledgerId = ('debt_' + target._id + '_' + Math.round(settledAfter * 100))
-        .replace(/[^A-Za-z0-9_-]/g, '_');
+      const settledAfter = (Math.round(settledBefore * 100) + Math.round(cleared * 100)) / 100;
+      // 更正会降低累计金额。以事务内复核的修订号标识这次结清，避免覆盖旧流水。
+      const ledgerId = 'ds_' + v2Hash(JSON.stringify([scope.tenantId, target._id, expectedRevision])).slice(0, 40);
       const now = db.serverDate();
 
       // **同一事务**内写欠款回收收入 + 抬高结清额。ledger_entries 不存在、写失败或事务冲突时，
@@ -1986,7 +2010,14 @@ exports.main = async (event = {}) => {
 
         // ⚠️ 第 22 轮修：`set()` 与 `update()` 一样必须写 `{ data: {...} }`（旧代码直接传字段，
         //   事务里抛 `parameter.data should be object instead of undefined`，前端只见"服务异常"）。
-        await transaction.collection(C.COLLECTION_LEDGER_ENTRIES).doc(ledgerId).set({
+        const income = transaction.collection(C.COLLECTION_LEDGER_ENTRIES).doc(ledgerId);
+        const previous = await income.get().catch(function (error) {
+          if (error && (error.code === 'DATABASE_DOCUMENT_NOT_EXIST' ||
+              /document.*(not exist|not found)/i.test(String(error.message || '')))) return null;
+          throw error;
+        });
+        if (previous && previous.data) return { stale: true };
+        await income.set({
           data: {
             tenant_id: scope.tenantId, // 第 22 轮：从 caller 继承（欠款回收收入也是本租户的账）
             direction: 'income',

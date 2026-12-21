@@ -64,7 +64,7 @@ function virtualConfig() {
     appid: String(process.env.MINIPROGRAM_APPID || '').trim(),
     appSecret: String(process.env.WX_APP_SECRET || '').trim(),
     appKey: String(process.env.VIRTUAL_PAY_APP_KEY || '').trim(),
-    env: Number(process.env.VIRTUAL_PAY_ENV || 0),
+    env: /^[01]$/.test(process.env.VIRTUAL_PAY_ENV || '') ? Number(process.env.VIRTUAL_PAY_ENV) : NaN,
   };
 }
 
@@ -103,6 +103,8 @@ async function applyMembership(order, query, notify, now) {
         status: 'applied',
         paidAt: now,
         appliedAt: now,
+        membershipEndsAt: next.periodEndAt,
+        purchaseKind: next.lastPurchaseKind,
         wxOrderId: String(query.wxOrderId || notify.wxOrderId || ''),
         platformStatus: Number(query.status),
         paidTime: Number(query.paidTime) || 0,
@@ -120,9 +122,14 @@ async function handleVirtualNotify(event) {
   if (!order || String(order.purpose || '').indexOf('membership_') !== 0) {
     return virtualFailure('ORDER_NOT_FOUND');
   }
+  if (!event.openid || event.openid !== order.payerOpenId || !event.productId ||
+      event.productId !== order.productId || event.quantity !== 1) return virtualFailure('PAYMENT_MISMATCH');
   if (order.appliedAt) return virtualSuccess();
   const c = virtualConfig();
-  if (!c.appid || !c.appSecret || !c.appKey || (c.env !== 0 && c.env !== 1)) {
+  const runtime = cloud.getWXContext();
+  if (!c.appid || !c.appSecret || !c.appKey || (c.env !== 0 && c.env !== 1) || order.env !== c.env ||
+      (runtime.APPID && runtime.APPID !== c.appid) ||
+      (c.env === 1 && runtime.ENV === 'cloud1-d0g54l5o1508c879f')) {
     return virtualFailure('PAYMENT_NOT_CONFIGURED');
   }
   let query;
@@ -140,7 +147,8 @@ async function handleVirtualNotify(event) {
   }
   if (query.orderId !== order.outTradeNo ||
       Number(query.orderFee) !== Number(order.amountCents) ||
-      ![2, 3, 4].includes(Number(query.status))) {
+      query.paidFee !== order.amountCents || !query.wxOrderId ||
+      ![0, 7].includes(query.orderType) || ![2, 3].includes(query.status)) {
     return virtualFailure('PAYMENT_MISMATCH');
   }
   try {

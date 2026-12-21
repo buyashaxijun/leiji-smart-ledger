@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const h = require('./run-membership-sync');
+// 仅在内存替身中覆盖旧发送链路。
+process.env.OIL_REMINDER_ENABLED = '1';
 const oilReminder = require('../../../cloudfunctions/oilReminder');
 const oilRecord = require('../../../cloudfunctions/oilRecord');
 
@@ -31,7 +33,7 @@ function dueRecords(openid, suffix) {
   const records = [];
   for (let i = 0; i < 5; i += 1) {
     records.push({
-      _id: 'order-' + suffix + '-' + i,
+      _id: 'order-' + suffix + '-' + i, request_id: 'request-' + suffix + '-' + i,
       tenant_id: TENANT,
       user_openid: openid,
       actualLitres: i === 0 ? 80 : 60,
@@ -216,6 +218,16 @@ async function test(id, fn) {
     });
     h.setWX({ OPENID: openid, APPID: 'r8-test', ENV: 'offline-only' });
     withTemplate('template-r8');
+    delete process.env.OIL_REMINDER_ENABLED;
+    try {
+      assert.deepEqual(await oilReminder.main(), { disabled: true, sent: 0 });
+      const blocked = await oilRecord.main({ action: 'updateOilReminder', enabled: true });
+      assert.equal(blocked.code, 'FEATURE_RETIRED');
+      const list = await oilRecord.main({ action: 'list' });
+      assert.equal(list.data.oilReminder.unavailable, true);
+      assert.equal(list.data.oilEstimate.eligible, true);
+      assert.equal(list.data.oilEstimate.remainingLitres, 0);
+    } finally { process.env.OIL_REMINDER_ENABLED = '1'; }
     const result = await oilRecord.main({ action: 'updateOilReminder', prompted: true, enabled: true, authorizationState: 'accepted' });
     assert.equal(result.ok, true, JSON.stringify(result));
     const saved = rows('oil_reminder_profiles').find(function (row) { return row._id === pid; });

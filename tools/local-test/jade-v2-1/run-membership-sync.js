@@ -69,7 +69,7 @@ function seedEmployees(large = false) {
     _id: s.tenant_settings[0]._id,
     tenantId: s.tenant_settings[0]._id,
     planCode: 'supreme',
-    planName: '至尊会员',
+    planName: '高级会员',
     memberLimit: 1000,
     activeMemberCount: s.tenant_memberships.filter((m) => m.tenantId === s.tenant_settings[0]._id && m.isActive !== false).length,
     usageVersion: 1,

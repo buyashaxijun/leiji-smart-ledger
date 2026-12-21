@@ -19,13 +19,23 @@ cloud.call = async function (name, data) {
   const event = Object.assign({}, data || {});
   calls.push({ name: name, data: event });
   if (!cloudHandler) throw Object.assign(new Error('NO_MOCK_HANDLER'), { code: 'INTERNAL' });
-  return cloudHandler(name, event);
+  if (event.action === 'listMembershipCards') return {cards: [
+    {planCode:'premium',term:'month',priceCents:5000,durationDays:30},
+    {planCode:'supreme',term:'month',priceCents:10000,durationDays:30},
+    {planCode:'premium',term:'quarter',priceCents:13500,durationDays:90},
+  ]};
+  const result = await cloudHandler(name, event);
+  if (event.action === 'createMembershipOrder') return Object.assign({
+    planCode:event.planCode,term:event.term,amountCents:event.term==='quarter'?13500:(event.planCode==='premium'?5000:10000),
+  },result);
+  return result;
 };
 
 session.capture = function () { return { accountId: 'acct-r7', scope: 'r7-page' }; };
 session.alive = function () { return true; };
 session.authState = function () {
   return {
+    accountId: 'mock-page-account', tenant: {tenantId:'mock-tenant'},
     contextToken: 'ctx-r7-plan-page-1234567890',
     sessionToken: 'session-r7-plan-page-1234567890',
   };
@@ -142,7 +152,7 @@ test('R7-PAGE-03', '前端 success 只触发查单，服务端 applied 后才显
   await p.onBuy({ currentTarget: { dataset: { planCode: 'premium' } } });
   const order = calls.filter(function (call) { return call.name === 'paymentService'; });
   assert.deepEqual(order.map(function (call) { return call.data.action; }), [
-    'createMembershipOrder', 'queryMembershipOrder', 'queryMembershipOrder',
+    'listMembershipCards', 'createMembershipOrder', 'queryMembershipOrder', 'queryMembershipOrder',
   ]);
   assert.equal(loginCalls, 1);
   assert.equal(paymentCalls, 1);
@@ -207,6 +217,97 @@ test('R7-PAGE-05', '取消与平台未配置均失败关闭，不查单冒充成
   assert.equal(disabled.data.notice, '会员支付尚未完成平台配置');
   assert.equal(paymentCalls, 0);
   return '取消不查单；PAYMENT_NOT_ENABLED 不拉起支付';
+});
+
+test('R10-PAGE-06', '断网后重进只查原单，不再拉起付款', async function () {
+  let offline = true;
+  reset({platform:'android',SDKVersion:'2.33.0',version:'8.0.50'}, {
+    canIUse:true,
+    handler(name, event) {
+      if (name === 'agentCode') return {plan:{planCode:offline?'free':'premium'}};
+      if (event.action === 'createMembershipOrder') return {orderId:'vpm_test',payData:{signData:'mock'}};
+      if (offline) throw new Error('offline');
+      assert.equal(event.orderId,'vpm_test');
+      return {status:'applied'};
+    },
+  });
+  const first=page();
+  await first.onLoad();
+  await first.onBuy({currentTarget:{dataset:{planCode:'premium'}}});
+  assert.equal(first.data.pendingOrder,true);
+  first.onUnload();
+  offline=false;
+  const second=page();
+  await second.onLoad();
+  assert.equal(second.data.pendingOrder,false);
+  assert(second.data.notice.includes('已生效'));
+  assert.equal(paymentCalls,1);
+  assert.equal(calls.filter(c=>c.data.action==='createMembershipOrder').length,1);
+  return 'one payment, original order recovered';
+});
+
+test('R11-PAGE-01', '每次支付成功请求一次提醒，拒绝或登记失败不影响到账', async function () {
+  for (const mode of ['accept','reject','error','register-error','cancel']) {
+    let prompts = 0, saves = 0;
+    reset({ platform:'android', SDKVersion:'2.33.0' }, {
+      paymentFailure: mode === 'cancel',
+      handler(name, event) {
+        if (name === 'agentCode') return {plan:{planCode:'premium'}};
+        if (event.action === 'createMembershipOrder') return { orderId:'vpm_'+paymentCalls,
+          payData:{signData:'mock'}, renewalTemplateId:'tmpl' };
+        if (event.action === 'subscribeRenewalReminder') {
+          saves++;
+          assert.equal(event.templateId,'tmpl');
+          if (mode === 'register-error') throw Error('offline');
+          return {registered:true};
+        }
+        return {status:'applied'};
+      },
+    });
+    wx.requestSubscribeMessage = input => {
+      prompts++;
+      if (mode === 'error') return input.fail({});
+      input.success({tmpl:mode === 'reject' ? 'reject' : 'accept'});
+    };
+    const p=page();
+    await p.onLoad();
+    for (let i=0;i<2;i++) {
+      await p.onBuy({currentTarget:{dataset:{planCode:'premium'}}});
+      await p.onQuery();
+      if (mode !== 'cancel') assert(p.data.notice.includes('已生效'));
+      if (mode === 'accept') assert(p.data.reminderNotice.includes('已登记'));
+      if (mode === 'register-error') assert(p.data.reminderNotice.includes('未能'));
+    }
+    assert.equal(prompts, mode === 'cancel' ? 0 : 2);
+    assert.equal(saves, ['accept','register-error'].includes(mode) ? 2 : 0);
+  }
+});
+
+test('R11-PAGE-02', '有效期内任意时间开通季卡，到期后为新购，金额变化阻断支付', async function () {
+  let expired = false;
+  let mismatch = false;
+  reset({platform:'android',SDKVersion:'2.33.0'}, {
+    handler(name, event) {
+      if (name === 'agentCode') return {plan:expired ? {planCode:'free',expiredPaidPlan:'premium'} : {planCode:'premium'}};
+      if (event.action === 'createMembershipOrder') return {orderId:'vpm_quarter',
+        amountCents:mismatch?5000:13500, payData:{signData:'mock'}};
+      return {status:'applied'};
+    },
+  });
+  const p=page();
+  await p.onLoad();
+  const click = () => p.onBuy({currentTarget:{dataset:{planCode:'premium',term:'quarter'}}});
+  assert.equal(p.data.plans[0].renewing,true);
+  await click();
+  assert.equal(paymentCalls,1);
+  assert.equal(calls.find(c=>c.data.action==='createMembershipOrder').data.term,'quarter');
+  expired = true;
+  await p.onShow();
+  assert.equal(p.data.plans[0].renewing,false);
+  mismatch = true;
+  await click();
+  assert.equal(paymentCalls,1);
+  assert(p.data.notice.includes('套餐已变化'));
 });
 
 (async function main() {

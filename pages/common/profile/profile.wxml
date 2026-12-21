@@ -99,12 +99,7 @@
             <button class="jade-button jade-main-primary" open-type="getPhoneNumber" phone-number-no-quota-toast="{{false}}" bindgetphonenumber="onChangePhone" disabled="{{busy || changingPhone || logoutBusy}}" loading="{{changingPhone}}">{{changingPhone ? '验证中…' : '验证并更换手机号'}}</button>
             <view class="jade-error" wx:if="{{phoneError}}" role="alert">{{phoneError}}</view>
             <view class="jade-main-note">更换成功后旧手机号、旧会话和本机自动登录凭证会立即失效。</view>
-            <view class="jade-detail-row" wx:if="{{oilReminder}}">
-              <text class="jade-main-field-label">微信低油提醒</text>
-              <switch checked="{{oilReminder.enabled}}" disabled="{{reminderBusy || !oilReminder.promptReached || !oilReminder.templateConfigured}}" bindchange="onOilReminderToggle" color="#2D6A55" aria-label="微信低油提醒" />
-            </view>
-            <view class="jade-main-note" wx:if="{{oilReminder && !oilReminder.templateConfigured}}">微信提醒模板尚未配置。</view>
-            <view class="jade-main-note" wx:elif="{{oilReminder && !oilReminder.promptReached}}">完成 5 次订单满 14 天后可开启。</view>
+            <view class="jade-main-note" wx:if="{{hasService}}">微信低油提醒 · 暂不开放</view>
             <view class="profile-separator"></view>
             <button class="jade-main-link" bindtap="onOpenIdentity" disabled="{{busy || logoutBusy}}">切换身份</button>
             <button class="jade-main-link" bindtap="onLogout" disabled="{{busy || logoutBusy}}">{{logoutBusy ? '退出中…' : '退出登录'}}</button>

@@ -162,7 +162,7 @@ async function call(name, data = {}, options = {}) {
   }
   const direct = name === 'authAccount' && AUTH_DIRECT.has(data.action) || name === 'tenantSettings' && data.action === 'publicInfo'
     || name === 'agentCode' && data.action === 'resolve'
-    || name === 'paymentService' && ['createOwnerTestOrder', 'queryTestOrder', 'createMembershipOrder', 'queryMembershipOrder'].includes(data.action);
+    || name === 'paymentService' && ['createOwnerTestOrder', 'queryTestOrder', 'listMembershipCards', 'createMembershipOrder', 'queryMembershipOrder', 'subscribeRenewalReminder'].includes(data.action);
   if (ownSecurity) {
     const token = data.sessionToken, result = await send(name, data, options);
     if (session.authState().sessionToken !== token) { const e = new Error('本人短会话已变化，请重新核对'); e.code = 'SESSION_CHANGED'; throw e; }

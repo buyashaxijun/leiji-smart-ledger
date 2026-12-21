@@ -493,21 +493,17 @@ test('JU-40', '五次订单字段完整映射，旧remain/capacity不再参与�
   assert.strictEqual(p.data.oilEstimate.sampleSize, 5);
   assert(!state.cloudCalls.some(c => c.data.action === 'add'));
 });
-test('JU-41', 'R6移除个人记录表单与写入口，只保留订单估算和提醒设置', () => {
+test('JU-41', 'R6移除个人记录表单与写入口，只保留订单估算与提醒状态', () => {
   const js = text('pages/user/home/home.js');
   const xml = text('pages/user/home/home.wxml');
   assert(!js.includes('onSubmitRecord()'));
   assert(!js.includes("action: 'add'"));
   assert(!xml.includes('recordAmount') && !xml.includes('onSubmitRecord'));
-  assert(xml.includes('avgDailyText') && xml.includes('onOilReminderToggle'));
+  assert(xml.includes('avgDailyText') && xml.includes('oilEstimate.remainingLitres') && xml.includes('暂不开放'));
 });
-test('JU-42', '提醒未满14天或模板未配置时开关拒绝且零云端写', async () => {
-  const p = page('home');
-  p.setData({ oilReminder: { enabled: false, promptReached: false, templateConfigured: false } });
-  const before = state.cloudCalls.length;
-  await p.onOilReminderToggle({ detail: { value: true } });
-  assert.strictEqual(state.cloudCalls.length, before);
-  assert.strictEqual(p.data.oilReminder.enabled, false);
+test('JU-42', '用油入口关闭低油提醒', () => {
+  assert.strictEqual(typeof page('home').onOilReminderToggle, 'undefined');
+  assert(!text('pages/user/home/home.js').includes('requestSubscribeMessage'));
 });
 test('JU-43', '旧记录请求不覆盖新请求，失败保已显示记录', async () => {
   const p = page('home'); const d = deferred(); state.handler = () => d.promise; const work = p.loadRecords();
@@ -1108,27 +1104,13 @@ test('JU-97', 'P5换代理核对：满6位才核对，未核对不发requestChan
   assert.deepStrictEqual(state.cloudCalls.map(c => c.data.action), ['resolve', 'requestChange']);
   assert.strictEqual(p.data.changeState, 'pending');
 });
-test('JU-98', 'R6微信提醒：用户授权后才写updateOilReminder，不产生个人加油记录', async () => {
+test('JU-98', '即便旧数据允许提示也不触发订阅和写入', async () => {
   const p = page('home');
-  p.setData({ oilReminder: { enabled: false, promptReached: true, templateConfigured: true, templateId: 'tmpl-r6' } });
-  state.handler = () => response({
-    oilEstimate: { eligible: true, remainPercent: 20, avgDailyLitres: 2, shouldRemind: true },
-    oilReminder: { enabled: true, promptReached: true, templateConfigured: true, templateId: 'tmpl-r6', authorizationState: 'accepted' },
-  });
-  const original = wx.requestSubscribeMessage;
-  wx.requestSubscribeMessage = async () => ({ 'tmpl-r6': 'accept' });
-  try {
-    await p.onOilReminderToggle({ detail: { value: true } });
-  } finally {
-    wx.requestSubscribeMessage = original;
-  }
-  const sent = state.cloudCalls.filter(c => c.data.action === 'updateOilReminder');
-  assert.strictEqual(sent.length, 1);
-  assert.strictEqual(sent[0].name, 'oilRecord');
-  assert.strictEqual(sent[0].data.enabled, true);
-  assert.strictEqual(sent[0].data.authorizationState, 'accepted');
-  assert(!state.cloudCalls.some(c => c.data.action === 'add'));
-  assert.strictEqual(p.data.oilReminder.enabled, true);
+  state.handler = () => response({ list: [], oilReminder: { enabled: true, promptDue: true, templateConfigured: true, templateId: 'tmpl-r6' } });
+  await p.loadRecords();
+  assert(!state.cloudCalls.some(c => ['add', 'updateOilReminder'].includes(c.data.action)));
+  assert(!text('pages/common/profile/profile.js').includes('requestSubscribeMessage'));
+  assert(text('pages/common/profile/profile.wxml').includes('暂不开放'));
 });
 test('JU-99', 'P5申报详情数据：门店副题与状态框，取消仅pending可用', async () => {
   getApp().globalData.profile = { nick_name: '测试门店', tenant_id: 'leicheng' };

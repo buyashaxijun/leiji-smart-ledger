@@ -227,16 +227,20 @@ async function main() {
     return { before: before, after: after };
   });
 
-  await runCase('R9-D05-08', 'ledgerList.remove软删欠款订单账后revision+1', async function () {
+  await runCase('R9-D05-08', '订单关联主账拒绝单删；无关联旧记录软删后revision+1', async function () {
     const world = freshWorld();
     const done = await completedDebtOrder(world.tokens, 'remove', 40000);
     const before = await revision();
-    const result = v2ok(await ledgerList.main(event('remove', world.tokens.owner, {
-      source: 'oil_record',
-      id: done.completed.recordId,
-      bookId: WORK_ID,
-      clientRequestId: requestId('remove', 'a'),
-    })), 'remove oil record');
+    const remove = id => ledgerList.main(event('remove', world.tokens.owner, {
+      source: 'oil_record', id, bookId: WORK_ID, clientRequestId: requestId('remove', id),
+    }));
+    assert.equal((await remove(done.completed.recordId)).code, 'LINKED_ENTRY_READ_ONLY');
+    assert.equal(await revision(), before);
+    await h.db.collection('oil_records').doc('old-standalone').set({ data: {
+      tenant_id: TENANT, user_openid: OPENID_USER, confirmed: true, deleted: false,
+      recorded_at: new Date(), debt_amount: 20,
+    } });
+    const result = v2ok(await remove('old-standalone'), 'remove standalone');
     const after = await revision();
     assert.equal(after, before + 1);
     assert.equal(result.debtRevision, after);

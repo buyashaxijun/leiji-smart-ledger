@@ -1,0 +1,9 @@
+{
+  "name": "membership-reminder",
+  "version": "1.0.0",
+  "description": "会员到期前第三天一次性微信提醒",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

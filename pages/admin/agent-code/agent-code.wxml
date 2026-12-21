@@ -33,7 +33,7 @@
             <view class="jade-detail-label">成员额度</view>
             <view class="jade-detail-value">{{plan.activeMemberCount}} / {{plan.memberLimit}}</view>
           </view>
-          <view class="jade-main-note" wx:if="{{plan.periodEndAt}}">本等级有效至：{{plan.periodEndAt}}</view>
+          <view class="jade-main-note" wx:if="{{plan.expiryText}}">{{plan.expiredPaidPlan ? '原会员已到期' : '本等级有效至'}} {{plan.expiryText}}</view>
           <view class="jade-main-note" wx:if="{{plan.remaining === 0}}">当前额度已满，新客户或员工暂时不能挂载。</view>
         </view>
         <view class="jade-main-note" wx:elif="{{subscriptionRequired}}">代理套餐尚未初始化，暂不能新增成员。</view>

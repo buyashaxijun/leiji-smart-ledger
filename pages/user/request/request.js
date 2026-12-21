@@ -70,7 +70,7 @@ const a04Theme = require('../../../utils/jade-theme');
 const a04Session = require('../../../utils/session-state');
 Page({
   data: { loading: true, identityReady: false, errorMessage: '', form: emptyForm(), unit: 'yuan', unitOn: { yuan: true, litre: false }, coupon: null, submitting: false,
-    submittedWithoutId: false, debtText: '', agentName: '', attributionText: '', profileName: '', navRole: '', navActive: 'fuel',
+    submittedWithoutId: false, oilEstimate: null, debtText: '', agentName: '', attributionText: '', profileName: '', navRole: '', navActive: 'fuel',
     latestState: 'loading', latest: null, latestError: '', quantityLong: false, reentryText: '重新进入', sheetOpen: false, ownerBrowse: false },
   onLoad() {
     const saved = session.read(VIEW_ROUTE) || {};
@@ -79,7 +79,7 @@ Page({
       this._debtSeq = (this._debtSeq || 0) + 1;
       this._latestSeq = (this._latestSeq || 0) + 1;
       this.setData({ loading: false, identityReady: false, navRole: '', agentName: '', attributionText: '',
-        debtText: '', profileName: '', latest: null, latestState: 'unavailable', latestError: '', form: emptyForm(), coupon: null, submitting: false, submittedWithoutId: false,
+        oilEstimate: null, debtText: '', profileName: '', latest: null, latestState: 'unavailable', latestError: '', form: emptyForm(), coupon: null, submitting: false, submittedWithoutId: false,
         quantityLong: false, errorMessage: '身份或归属已变化，请重新进入', reentryText: '重新进入' });
       this._reqId = '';
     });
@@ -268,23 +268,23 @@ Page({
     const ticket = session.capture();
     const seq = this._debtSeq = (this._debtSeq || 0) + 1;
     try {
-      // 与每日提醒、提交前拦截共用同一累计欠款口径；不拉订单历史。
+      // 随欠款摘要读取本人估算，不向前端返回订单历史。
       const auth = (typeof getApp === 'function' && getApp().globalData && getApp().globalData.auth) || {};
       const data = await call('oilRecord', {
-        action: 'mySummary',
+        action: 'mySummary', includeOilEstimate: true,
         schemaVersion: 2,
         contextToken: auth.contextToken,
       });
       const cents = data && Number(data.outstandingCents);
       if (session.alive(this, ticket) && seq === this._debtSeq) {
         if (!data || data.contractRevision !== '2.2' || !Number.isSafeInteger(cents) || cents < 0) {
-          this.setData({ debtText: '' });
+          this.setData({ debtText: '', oilEstimate: null });
         } else {
-          this.setData({ debtText: cents > 0 ? formatNumber(cents / 100) : '' });
+          this.setData({ oilEstimate: data.oilEstimate || null, debtText: cents > 0 ? formatNumber(cents / 100) : '' });
         }
       }
     } catch (err) {
-      if (session.alive(this, ticket) && seq === this._debtSeq) this.setData({ debtText: '' });
+      if (session.alive(this, ticket) && seq === this._debtSeq) this.setData({ debtText: '', oilEstimate: null });
     }
   },
   onInput(e) {

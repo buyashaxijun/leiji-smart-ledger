@@ -1676,6 +1676,14 @@ Page(feedback.mix(dialog.mix({
     if (!id || !source || this.removing) return;
     const entry = this.findStreamEntry(id, source);
     if (!entry) return;
+    if (source === 'oil_record' && entry.request_id) {
+      this.jadeToast('请从原订单办理作废冲账', 'info');
+      return;
+    }
+    if (entry.source_type === 'debt_settlement') {
+      this.jadeToast('回款不可直接删除，请更正回款金额', 'info');
+      return;
+    }
     // A05 BOOK-04：用券附属账不可单独删除（COUPON-VOID 未定；服务端同样 FORBIDDEN 兜底）。
     if (entry.source_type === 'coupon') {
       this.jadeToast('用券附属账目不可单独删除', 'info');

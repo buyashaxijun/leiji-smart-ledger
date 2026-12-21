@@ -31,6 +31,18 @@
       ]
     },
     {
+      "name": "membershipReminder",
+      "timeout": 20,
+      "installDependency": true,
+      "triggers": [
+        {
+          "name": "membershipRenewal",
+          "type": "timer",
+          "config": "0 */10 9-18 * * * *"
+        }
+      ]
+    },
+    {
       "name": "ledgerExport",
       "timeout": 20,
       "installDependency": true

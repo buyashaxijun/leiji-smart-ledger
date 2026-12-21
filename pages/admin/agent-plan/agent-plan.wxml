@@ -16,26 +16,30 @@
           <view class="jade-detail-label">{{plan.planName}}</view>
           <view class="jade-detail-value">{{plan.activeMemberCount}} / {{plan.memberLimit}}</view>
         </view>
-        <view class="jade-main-note" wx:if="{{plan.periodEndAt}}">有效至：{{plan.periodEndAt}}</view>
+        <view class="jade-main-note" wx:if="{{plan.expiryText}}">{{plan.expiredPaidPlan ? '原会员已到期' : '有效至'}} {{plan.expiryText}}（北京时间）</view>
       </view>
+      <view class="jade-main-note" wx:if="{{notice}}">{{notice}}</view>
+      <view class="jade-main-note" wx:if="{{reminderNotice}}">{{reminderNotice}}</view>
+      <button class="jade-main-link" wx:if="{{pendingOrder}}" bindtap="onQuery" disabled="{{paying}}">查询原订单支付结果</button>
       <view class="agent-plan__card jade-main-panel" wx:for="{{plans}}" wx:key="planCode">
         <view class="agent-plan__head">
           <view class="agent-plan__name">{{item.planName}}</view>
           <view class="agent-plan__limit">{{item.memberLimit}} 位</view>
         </view>
-        <view class="agent-plan__price">{{item.priceText}}</view>
         <view class="jade-main-note">{{item.blurb}}</view>
-        <button
-          class="jade-button jade-main-primary"
-          data-plan-code="{{item.planCode}}"
-          bindtap="onBuy"
-          disabled="{{paying || !paySupported}}"
-        >{{payingPlan === item.planCode ? '正在发起支付…' : (plan.planCode === item.planCode ? '续费 30 天' : '立即购买')}}</button>
+        <block wx:if="{{item.options.length}}">
+          <block wx:for="{{item.options}}" wx:for-item="card" wx:key="key">
+            <view class="agent-plan__price">{{card.label}}</view>
+            <button class="jade-button jade-main-primary" data-plan-code="{{item.planCode}}" data-term="{{card.term}}"
+              bindtap="onBuy" disabled="{{paying || pendingOrder || !paySupported || loading}}"
+            >{{payingPlan === card.key ? '正在发起支付…' : (item.renewing ? '立即续费' : '立即购买')}}</button>
+          </block>
+        </block>
+        <view class="jade-main-note" wx:else>{{item.priceText}} · 暂未开放</view>
       </view>
-      <view class="jade-main-note" wx:if="{{notice}}">{{notice}}</view>
-      <view class="jade-main-note">支付由微信虚拟支付完成；前端支付成功不代表已到账，以服务端发货或查单结果为准。</view>
+      <view class="jade-main-note">前端支付成功不代表已到账。会员权益由服务端确认，若未到账请查询原订单。</view>
       <view class="jade-main-note">现有超额数据不会因到期被删除；到期后只禁止继续新增成员。</view>
-      <view class="jade-main-note">续费从当前有效期顺延 30 天；升级立即生效并保留剩余天数。iOS 端需微信 8.0.68 及以上并开通 IAP。</view>
+      <view class="jade-main-note">每张卡一次付费，不自动扣款。同档会员到期前可随时续费，时长从原到期时间顺延。到期后按新购处理，从新权益生效时起算。iOS 端需微信 8.0.68 及以上并开通 IAP。</view>
       <view class="jade-safe-end"></view>
     </view>
   </view>
