@@ -1,31 +1,31 @@
 # 磊记项目 9 · 从空白 test 环境到会员沙箱验收
 
-[进度与授权](76-todo.md) · [R12 任务书](../tasks/r12-test-readiness-20261221.md) · [运行配置](migration/runtime-config.md) · [六种会员卡与支付变量](migration/r10-payment-checklist.md)
+[进度与授权](76-todo.md) · [R13 联调任务书](../tasks/r13-test-login-20261221.md) · [运行配置](migration/runtime-config.md) · [六种会员卡与支付变量](migration/r10-payment-checklist.md)
 
-2026-12-21 查询时，test 的云函数和数据库集合均为 0。部署权限、集合权限与消息路由仍待核实。以下是操作顺序，云端写入、支付和真实通知需分别获准。
+2026-12-21 首次检查时 test 为空。需求方授权部署登录与会员状态四函数，已初始化 13 个管理端集合。当前结果见[验证记录](80-verification.md)。支付、发货路由、真实通知和正式环境不在这次授权内。
 
 ## 第一步　确认打开的是测试副本
 
-1. 项目 9 根目录默认连接正式业务库 cloud1。导入本地 `output/r12-test-20261221/project`，核对项目名 `leicheng-ledger-migration-test` 和 AppID `wx18411c8100c8cf95`。不要直接使用根目录或未改配置的归档包。
-2. 控制台选 test，复制完整环境 ID。比对副本 `utils/config.js` 的 cloudEnv、`cloudbaserc.json` 的 envId 和官方 CLI 的目标环境。三者必须相同。当前副本只带下列六个函数，未包含定时器或完整业务后台。
-3. 本地 `output/r12-test-20261221/candidate.json` 记录文件大小及 SHA256。副本只用于本轮联调，代码更新后重新生成。禁止复制正式库数据、密钥或本地私有配置。
+1. 项目 9 根目录默认连接正式业务库 cloud1。联调使用本地 `output/r13-test-20261221/project`，核对项目名 `leicheng-ledger-migration-test` 和 AppID `wx18411c8100c8cf95`。不要直接使用根目录或未改配置的归档包。
+2. 控制台选 test，复制完整环境 ID。比对副本 `utils/config.js` 的 cloudEnv、`cloudbaserc.json` 的 envId 和官方 CLI 的目标环境。三者必须相同。R13 副本只含 authAccount、activationService、agentCode、tenantSettings 四个函数。旧 R12 副本仅保留作为前端编译记录，不要用它重新部署。
+3. 本地 `output/r13-test-20261221/fixed.json` 记录文件大小及 SHA256。副本只用于本轮联调，代码更新后重新生成。禁止复制正式库数据、密钥或本地私有配置。
 
 ### 新拉取仓库时如何重建副本
 
 `output/` 不进 Git。若本地没有副本，在项目 9 根目录用 PowerShell 导出以下范围。选一个新的空目录，保留已有证据。以下命令只导出源文件，导出的初始配置仍指向 cloud1。
 
 ~~~powershell
-$target = 'output/r12-rebuild/project'
+$target = 'output/r13-rebuild/project'
 if (Test-Path -LiteralPath $target) { throw '目标目录已存在，请换用新的空目录' }
 New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
-$archive = 'output/r12-rebuild/source-cloud1-defaults.tar'
-git -c core.autocrlf=false archive --format=tar -o $archive a6ced7e -- app.js app.json app.wxss cloudbaserc.json project.config.json sitemap.json images licenses components pages styles utils cloudfunctions/authAccount cloudfunctions/activationService cloudfunctions/agentCode cloudfunctions/tenantSettings cloudfunctions/paymentCallback cloudfunctions/paymentService
+$archive = 'output/r13-rebuild/source-cloud1-defaults.tar'
+git -c core.autocrlf=false archive --format=tar -o $archive cb10ffa -- app.js app.json app.wxss cloudbaserc.json project.config.json sitemap.json images licenses components pages styles utils cloudfunctions/authAccount cloudfunctions/activationService cloudfunctions/agentCode cloudfunctions/tenantSettings
 if ($LASTEXITCODE) { throw '导出失败' }
 tar.exe -xf $archive -C $target
 if ($LASTEXITCODE) { throw '解包失败' }
 ~~~
 
-只改副本内三份文件。将 `project.config.json` 的 projectname 设为 `leicheng-ledger-migration-test`。把 `utils/config.js` 的 cloudEnv 和 `cloudbaserc.json` 的 envId 都改为控制台复制的 test 完整 ID。将 functions 列表限定为导出的六个目录，每项只保留 name、timeout（20 秒）、installDependency（true）。保留云函数内正式库保护逻辑，按下一节单独设置登录环境。导入前逐项复核。
+只改副本内三份文件。将 `project.config.json` 的 projectname 设为 `leicheng-ledger-migration-test`。把 `utils/config.js` 的 cloudEnv 和 `cloudbaserc.json` 的 envId 都改为控制台复制的 test 完整 ID。将 functions 列表限定为导出的四个目录，每项只保留 name、timeout（20 秒）、installDependency（true）。保留云函数内正式库保护逻辑，按下一节单独设置登录环境。导入前逐项复核。
 
 ## 第二步　先验证登录和会员页
 
@@ -43,7 +43,16 @@ if ($LASTEXITCODE) { throw '解包失败' }
 - 每批先列出目标函数，备份已有云端源码和脱敏配置。新函数记录此前不存在。用微信开发者工具官方 CLI 显式指定测试副本和 test 完整 ID，逐个指定函数并在云端安装依赖。部署后重新下载，排除 node_modules，逐文件比对字节与 SHA256，核对状态、超时和环境。任一项不一致就停止。
 - 首批只验证 authAccount、activationService、agentCode、tenantSettings。使用独立测试账号登录、创建老板身份、打开代理码及会员页。核对免费版、初级会员、高级会员和已用人数。旧会员重新进入也须显示现名。会员状态由 agentCode.planStatus 提供。支持支付的客户端还会尝试调用 paymentService.listMembershipCards，首批未部署该函数时可能提示“套餐暂时无法读取”。此时只验会员状态，不判为支付菜单通过。记录当前额度和到期时间。未配齐依赖时先定位相应错误。
 
+### R13 真实环境检查
+
+- 四个函数的 `package.json` 均将 sax 固定为 1.8.1。Node 16.13 下重新安装依赖若拉到 sax 2.0.0，可能在载入微信 SDK 时抛出 `WritableStream is not defined`。参见[腾讯云故障公告](https://docs.cloudbase.net/changelog/announcement/sax-2-nodejs16-function-deploy-issue)。后续新增支付或其他函数要先核对其自身的依赖与运行时。
+- 新函数首次创建时，CLI 可能在 Creating 阶段就尝试更新代码。即便退出码为 0，也要检查失败信息。出现该错误时先下载已有版本，确认是本次创建的空模板，再等到 Active 后重试一次。回读时核对代码和实际安装的 sax 版本，再通过模拟器调用只读接口。不能仅靠状态判断可用。
+- 核对 [ADMINONLY 设置](https://cloud.tencent.com/document/product/876/34819)及[回读结果](https://cloud.tencent.com/document/product/876/34821)。客户端只用不存在的固定 ID 检查拒绝读取，不写探针数据。代理码集合需有 `agent_codes_code_unique`，字段 code，方向升序，唯一。
+- 手机验收时由测试人员本人确认登录和手机号授权，选择老板，补齐测试资料后进入代理码与会员页。首次应为免费版 10 人，页内两档为初级会员和高级会员。测试时不要分享二维码，代理码图片使用体验版路径。短信和旧激活码兑换不在本轮范围。
+
 ## 第三步　验证沙箱发货
+
+以下为后续阶段。仅在另行授权后，基于已审查的版本单独准备 paymentCallback 和 paymentService 及支付集合。R13 四函数副本不含支付后台。
 
 1. 按[支付清单](migration/r10-payment-checklist.md)先准备 paymentCallback，再准备 paymentService。两端显式配置 `VIRTUAL_PAY_ENV=1` 和同一套沙箱密钥。选择 test 不会自动切换支付环境。核实 `xpay_goods_deliver_notify` 能独立送达测试回调，不能覆盖现网路由。路由无法隔离时停止。
 2. 初始保持 `MEMBERSHIP_PAYMENT_ENABLED`、`MEMBERSHIP_LONG_CARDS_ENABLED`、`PAYMENT_ENABLED`、`MEMBERSHIP_REMINDER_ENABLED` 为 0，`VIRTUAL_PAY_QUERY_ENABLED=1`。先验证无法新建付费单。明确测试对象和权限后，仅在 test 按授权开启会员新单。

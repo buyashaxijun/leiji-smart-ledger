@@ -1,5 +1,17 @@
 # 验证记录
 
+## 2026-12-21 R13 test 部署与依赖修复
+
+- 需求方授权仅 test 部署，并指定独立子代理复核。首轮报告 `output/r12-test-20261221/C/test-login-review.md` 共 5498 字节，SHA256 `82D4B58F74C15658B54B5962CB56B1A63D479A538D561B4DCC27D0CC9EC27CF2`。修复复核 `output/r13-test-20261221/C/review-fix.md` 共 2257 字节，SHA256 `345B03011ED7B0729D9E057B1C62886FC45A9FCC6BADF86CC22EC2E4BBDAA1D1`。均已核对。旧付费会员已到期时，经替身复现 bootstrapOwner 返回初级会员 100 人，planStatus 返回免费版 10 人。未证明实际越权。
+- 官方 `cloud_fn_list`、`cloud_db_read_struct listCollections` → 部署前均为 0。CloudBase `DescribeEnvs` → test NORMAL，数据库 RUNNING。`CreateTable`、`ModifyDatabaseACL`、`DescribeDatabaseACL` → 13 个空集合均 ADMINONLY。模拟器固定不存在 ID 直读全部拒绝。`db nosql execute` 创建 agent_codes_code_unique，微信 `listIndexes` 回读 code 升序、Unique=true。
+- 微信 `cli.bat cloud functions deploy --env <test> --names <单个函数> --remote-npm-install --project <测试副本>` → 首次创建四个函数均遇 Creating，下载并保存初始模板后确认 Active，再各重试一次。`cloud functions download` 排除 node_modules，初版 34/34 MATCH。`UpdateFunctionConfiguration` 将 3 秒默认值改为 20 秒，独立设置 test 的登录环境与签名配置。只记录脱敏校验状态。
+- 首次串行调用超时，并发返回 -1。单查 getRegistrationOptions → -504002 / 145 code exit unexpected，服务端 tenantSettings.publicInfo 同样报 145。Node 16.13.0 加载首轮下载的四个入口均抛出 WritableStream is not defined，定位 xml2js 间接安装 sax 2.0.0。test 不支持原地修改运行时。按[腾讯云公告](https://docs.cloudbase.net/changelog/announcement/sax-2-nodejs16-function-deploy-issue)固定 1.8.1，隔离副本 4/4 入口加载成功。
+- `cb10ffa` 候选在独立 Git 导出目录运行双 PowerShell `tools/selfcheck.ps1` → 均退出 0，FAIL=0、WARN=1（未识别页面调用的接口）。`run-cases.js`、`run-features.js`、`run-pages.js`、`run-r6-agent-plan.js`、`run-r7-plan-page.js` 分别 44、25、203、9、9 项通过，0 失败。
+- 使用 `output/r13-test-20261221/project` 保留原 AppID，前端和部署配置均为 test，仅含四函数。重传前备份见 `output/r13-test-20261221/readback/`。按上述官方命令重新部署并回读至 `fixed-readback/`，排除 node_modules 后逐文件比较字节和 SHA256。activationService 6/6，agentCode 5/5，tenantSettings 4/4，authAccount 19/19，合计 34/34 MATCH。单独核查四份实际安装的 sax 均为 1.8.1，Node 16.13.0 加载回读入口全部成功。
+- `cloud_fn_info` → 四函数均 Active、Nodejs16.13、timeout=20。`GetFunction` 脱敏核查 authAccount 3 项和 agentCode 1 项配置有效。`cloud_db_read_struct` 复查 13 个集合均 0 条业务记录。
+- `automation_runtime_info currentPage` 首开超时，复核为 pages/index/index。模拟器 `automation_evaluate` 指定 test 的 wx.cloud.callFunction → authAccount.getRegistrationOptions 返回 code=0，wechatPhone.available=true、phoneCode.available=false、terms.available=true。未传 contextToken 时 activationService.status、agentCode.planStatus、tenantSettings.get 均返回 INVALID_PARAM。未执行手机号授权、登录或建号。未部署支付、回调及消息函数，未收款，未改正式云端，未发布预览，未验真机。
+- 本地汇总 `output/r13-test-20261221/verified.json` 共 3081 字节，SHA256 `CA63CE3523D09ACB8DA8FC80842BD23BD75DA31ECA45D0B93B34520423716D4B`。文档运行 `node tools/check-markdown-links.cjs`，断链 0。下文 19:45 空环境为部署前记录。
+
 ## 2026-12-21 R13 测试环境与开发者工具
 
 - `git log -2 --oneline` → `a9dbe06`、`a6ced7e`。按本地 `output/r12-test-20261221/candidate.json` 复算 SHA256 → 404/404 一致，无额外文件。首批 4 个函数分别为 authAccount 19、activationService 6、agentCode 5、tenantSettings 4 个文件。均为本地文件数。
