@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "账面汇总、日流水与手工账编辑",
   "main": "index.js",
+  "overrides": {
+    "sax": "1.8.1"
+  },
   "dependencies": {
+    "sax": "1.8.1",
     "wx-server-sdk": "~2.6.3"
   }
 }

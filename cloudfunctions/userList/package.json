@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "后台明细：用户列表、汇总统计、启停用户（仅管理员）",
   "main": "index.js",
+  "overrides": {
+    "sax": "1.8.1"
+  },
   "dependencies": {
+    "sax": "1.8.1",
     "pinyin-pro": "3.29.5",
     "wx-server-sdk": "~2.6.3"
   }
