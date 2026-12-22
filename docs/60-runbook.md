@@ -43,7 +43,14 @@ if ($LASTEXITCODE) { throw '解包失败' }
 - 每批先列出目标函数，备份已有云端源码和脱敏配置。新函数记录此前不存在。用微信开发者工具官方 CLI 显式指定测试副本和 test 完整 ID，逐个指定函数并在云端安装依赖。部署后重新下载，排除 node_modules，逐文件比对字节与 SHA256，核对状态、超时和环境。任一项不一致就停止。
 - 首批只验证 authAccount、activationService、agentCode、tenantSettings。使用独立测试账号登录、创建老板身份、打开代理码及会员页。核对免费版、初级会员、高级会员和已用人数。旧会员重新进入也须显示现名。会员状态由 agentCode.planStatus 提供。支持支付的客户端还会尝试调用 paymentService.listMembershipCards，首批未部署该函数时可能提示“套餐暂时无法读取”。此时只验会员状态，不判为支付菜单通过。记录当前额度和到期时间。未配齐依赖时先定位相应错误。
 
-- R14 先验证页面跳转。账面依赖 ledgerBook、ledgerList，用户列表依赖 userList。test 首批四函数未包含这些接口，页面可能提示数据加载失败。分别记录页面路径和数据错误，不要切到正式库补测。
+- R14 先验证页面跳转。账面依赖 ledgerBook、ledgerList，用户列表依赖 userList。R15 已补齐这三个接口。分别记录页面路径和数据错误，不要切到正式库补测。
+
+### R15 账面与用户首屏联调
+
+- 登录和点页面继续用 R13 测试副本。部署本轮三个函数使用 `output/r15-test-20261222/project`。相邻 `check` 只供离线回归，配置指向正式环境。重建部署副本时沿用第一步的独立目录流程，版本改用 `6a62382`，导出函数和 functions 列表均仅选 ledgerBook、ledgerList、userList。
+- 微信开发者工具负责函数部署与下载。CloudBase CLI 负责集合权限、运行配置与超时。两者登录状态独立。若报 AUTH_FAILED，使用管理 test 的账号完成官方设备授权，再复查目标环境。不得把登录信息或签名值写进前端、日志和 Git。
+- 先核对现有集合。账面月汇总与流水还需 oil_records 和 ledger_entries，仅在 test 缺失时建空集合。设为 ADMINONLY，回读权限并确认前端直读被拒。userList.employeesV2 在空列表时也要求服务端 REFERRAL_TOKEN_SECRET。按[运行配置](migration/runtime-config.md)为 userList 独立配置测试环境签名，不复用正式密钥。三个函数目标超时均为 20 秒。
+- 模拟器未带 contextToken 时，验证 ledgerBook.list、ledgerList.overview、ledgerList.list、ledgerList.annualOverview、userList.employeesV2 均拒绝返回数据。本人登录老板后再验证工作账本、月收支、年汇总、流水和员工列表。空列表应能正常展示。agentCode.pendingChanges 另按微信身份校验，单独核对归属申请。本轮不通过新增账目或员工验证。
 
 ### R13 真实环境检查
 

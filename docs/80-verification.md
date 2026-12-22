@@ -1,5 +1,16 @@
 # 验证记录
 
+## 2026-12-22 R15 账面与用户首屏联调
+
+- 代码 `6a62382`，本地证据在 `output/r15-test-20261222/`。微信工具 cloud_fn_list 与 cloud_db_read_struct listCollections 在变更前返回 4 函数和 13 集合。见 `before.json`。独立副本 `project` 共 382 文件，仅包含本轮 3 个云函数，核对 AppID 和 test 双指向。清单 `manifest.json` 的 SHA256 为 `80df24e30af12f7200ab5d1c36214e6c4a994296d894928a65d37d76e8066cb3`。
+- 离线归档 `check` 运行 PowerShell 5.1 和 7 的 tools/selfcheck.ps1 均退出 0，FAIL=0、WARN=1。run-cases、run-features、run-pages 分别通过 44、25、203 项。借用 R13 回读依赖，Node 16.13.0 加载三个新入口成功。
+- 独立复核 `review.md` 3208 字节，SHA256 `67E7DE4E40773328FD5C2F4C7686230F0956C4B603830BEC95FEAFE43BD16843`。账本 9/9、成员同步 19/19，五个 V2 读取缺令牌均拒绝。另用内存替身从新老板开通、切换身份，调用账本清单、月汇总、月流水、年汇总、员工和归属申请，6/6 成功，共读 9 个集合。见 `mock-first-screen.log`。
+- 已连接 test 模拟器用不存在的固定 ID 验证账本依赖的七个集合，全部拒绝客户端直读，错误码 -502003。微信 cli.bat cloud functions deploy 首次创建 ledgerBook 时返回 Creating，退出码 0 但 success=false。用 download 保存初始模板至 `initial/ledgerBook`，确认 Active 后重试成功。下载到 `readback/ledgerBook`，排除 node_modules 后源码字节与 SHA256 4/4 MATCH。实际 sax 1.8.1，Node 16.13.0 加载回读入口成功。cloud_fn_info 为 Active、Nodejs16.13、3 秒。模拟器调用 test 的 ledgerBook.list 未传令牌返回 INVALID_PARAM，无业务数据。见 `ledgerBook-verified.json` 和 `smoke-book.json`。
+- 恢复 CloudBase CLI 本人登录后，核对 test 现有 ledger_books 为 ADMINONLY。使用微信工具创建 oil_records、ledger_entries，逐个 ModifyDatabaseACL 后 DescribeDatabaseACL 回读均为 ADMINONLY。模拟器使用固定不存在的 ID，两个集合均拒绝直读，错误码 -502003，见 `client-acl.json`。
+- ledgerList 和 userList 各自首次创建也遇 Creating。按相同步骤下载初始模板，确认 Active 后重新部署并下载。回读 ledgerList 6/6、userList 11/11，加上 ledgerBook 合计 21/21 MATCH。三份均核实实际安装 sax 1.8.1、Node 16.13.0 可加载。userList 同时验证 pinyin-pro 可加载。
+- UpdateFunctionConfiguration 将本批超时统一调整为 20 秒，userList 单独生成 test 服务端签名值，仅记录配置核验布尔值。最终 cloud_fn_list 与 listCollections 为 7 个函数、15 个集合，新建两个集合均为空。cloud_fn_info 回读本批均为 Active、Nodejs16.13、20 秒。见 `final-state.json`。
+- 模拟器直接调用 test 的 ledgerBook.list、ledgerList.overview/list/annualOverview、userList.employeesV2，均缺少 contextToken，5/5 返回 INVALID_PARAM 且无业务数据，见 `smoke-final.json`。未使用真实身份登录验证成功路径，未造业务数据、调用支付、变更正式环境或发布。
+
 ## 2026-12-21 R14 老板登录进入账面
 
 - 复现记录在 `output/r14-owner-20261221/`。R6-N01、R14-N01 修复前跳到代理码。R14-N02 至 N07 覆盖切换失败、冷启动、迟到响应、登录失效和身份待确认。见 `before.log`、`cold-before.log`、`expired-before.log` 和 `test-r4-entry-pages.log`。
