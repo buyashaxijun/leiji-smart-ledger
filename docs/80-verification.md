@@ -1,5 +1,12 @@
 # 验证记录
 
+## 2026-12-22 R16 登录后页面未打开
+
+- 现场为 R13 test 的 pages/index/index。微信开发者工具 Console 显示 [WXML 文件编译错误] [Builder Services] getRootFactory Not Define Env Error。模拟器已持有基础会话，下一步为 chooseIdentity，页面仍在登录入口。单独编译首页、身份选择页、登录浮层、顶部导航和品牌组件的 WXML 与 WXSS 为 10/10 通过。沿用本人登录后的会话重试 redirectTo，当前页变为 pages/account/identity/identity，首次选择为真，加载和错误标记均为假。未重新授权或提交身份。
+- 修改前在 run-r4-entry-pages.js 新增 R16-N01 至 N03，复现缺少失败处理、超时恢复和重试入口，17 通过、3 失败。修复后入口 20/20、R5 登录 11/11、身份刷新 25/25、账号页面 26/26。run-cases、run-features、run-pages 为 44、25、203 项通过。合计 354 项本地替身用例，0 失败。原版 tools/selfcheck.ps1 在隔离归档下由 PowerShell 5.1 和 7 执行，均退出 0，FAIL=0、WARN=1。
+- 本地证据在 `output/r16-login-20261222/`。独立副本 `project` 的 395 个清单文件校验一致，前端仅四个文件变化。先单编时窗口未打开，打开独立 test 窗口后用微信官方 compile_wxml 和 compile_wxss 验证上述五项，10/10 成功，见 `compile.json`。本轮未改云端，未发布，未在新副本重复本人登录或进行双端真机验收。
+- 复查 R13 当前页仍为身份选择，基础会话已过期。R16 新窗口为 pages/index/index。独立子代理报告 review.md 2124 字节，SHA256 7388560D447BA1DA300A5099BB040BCB991AAA96AAE39A17E68B754954419334。
+
 ## 2026-12-22 R15 账面与用户首屏联调
 
 - 代码 `6a62382`，本地证据在 `output/r15-test-20261222/`。微信工具 cloud_fn_list 与 cloud_db_read_struct listCollections 在变更前返回 4 函数和 13 集合。见 `before.json`。独立副本 `project` 共 382 文件，仅包含本轮 3 个云函数，核对 AppID 和 test 双指向。清单 `manifest.json` 的 SHA256 为 `80df24e30af12f7200ab5d1c36214e6c4a994296d894928a65d37d76e8066cb3`。

@@ -179,6 +179,35 @@ test('R4-N18/N34','联合B候选真实双CAS冲突：另一设备更新后本地
 });
 const r5Tests=[];
 function r5(id,title,fn){r5Tests.push({id,title,fn});}
+r5('R16-N01','授权成功但打开页面失败，继续进入只重试路由',async()=>{
+ const s=world(),c=component(s),calls=[];
+ wx.redirectTo=o=>{calls.push(o);o.fail({errMsg:'redirectTo:fail'});};
+ c.setData({termsAvailable:true,consentAccepted:true});
+ await c.onQuickPhone({detail:{code:'mock-phone'}});assert(c.data.navigationRetry);assert(!c._navigated);
+ await c.onQuickPhone({detail:{code:'second'}});assert.strictEqual(s.count('loginOrRegister'),1);
+ await Promise.all([c.onRetryNavigation(),c.onRetryNavigation()]);
+ assert.strictEqual(calls.length,2);assert(calls.every(x=>x.url==='/pages/account/identity/identity'));
+ assert.strictEqual(s.calls.length,1);assert(c.data.navigationRetry);c.close();
+});
+r5('R16-N02','未卸载时超时可重试，关闭与会话变更后旧操作失效',async()=>{
+ const s=world(),c=component(s),out=await s.auth(),pending=[];
+ const set=global.setTimeout;
+ try{global.setTimeout=(fn,ms)=>{if(ms===5000){pending.push(fn);return 0;}return set(fn,ms);};
+ c.showOutcome(out);assert(c.data.navigating);pending[0]();assert(c.data.navigationRetry);
+ await c.onRetryNavigation();assert.strictEqual(s.nav.length,2);pending[0]();assert(!c.data.navigationRetry);
+ c.close();pending[1]();assert(!c.data.visible&&!c.data.navigationRetry);
+ }finally{global.setTimeout=set;}
+ const stale=component(s);wx.redirectTo=o=>o.fail({});stale.showOutcome(out);s.session.beginRuntime(s.app);
+ wx.redirectTo=()=>assert.fail('stale');await stale.onRetryNavigation();assert(!stale.data.navigationRetry);
+ assert.strictEqual(s.nav.length,2);
+});
+r5('R16-N03','首页恢复跳转失败可重试，旧失败回调不影响新尝试',async()=>{
+ const s=world();await s.auth();const calls=[];wx.redirectTo=o=>{calls.push(o);};
+ const p=page(s,'pages/index/index.js');await p.ready;assert.strictEqual(calls.length,1);
+ calls[0].fail({});assert(!p.data.loading&&p.data.errorMessage&&!p._navigated);
+ await p.onRetry();assert.strictEqual(calls.length,2);calls[0].fail({});assert(p._navigated);
+ p.onUnload();calls[1].fail({});assert(!p.data.errorMessage);
+});
 r5('R5-N01','登录浮层默认手机号快捷且无密码入口',async()=>{const s=world(),c=component(s);assert.strictEqual(c.data.mode,'wechatPhone');const x=read('components/login-sheet/login-sheet.wxml');assert(x.includes('open-type="getPhoneNumber"'));assert(!x.includes('密码登录'));assert(!x.includes('>注册账号</button>'));});
 r5('R5-N02','微信手机号验证使用 loginOrRegister wechatPhone 并进入身份页',async()=>{const s=world(),c=component(s);s.handler=d=>d.action==='loginOrRegister'?s.ok(s.short()):s.fail('SERVICE_UNAVAILABLE');c.setData({termsAvailable:true,consentAccepted:true});await c.onQuickPhone({detail:{code:'quick-phone-code'}});assert.strictEqual(typeof c.onWechatLogin,'undefined');assert.strictEqual(s.calls[0].data.method,'wechatPhone');assert.strictEqual(s.calls[0].data.phoneToken,'quick-phone-code');assert.strictEqual(s.calls[0].data.action,'loginOrRegister');assert.strictEqual(s.nav.at(-1).type,'redirect');});
 r5('R5-N03','验证码登录提交 phoneCode 且不发送密码字段',async()=>{const s=world(),c=component(s);s.handler=d=>d.action==='sendCode'?s.ok({challengeId:'r5-challenge',retryAfterSeconds:60}):s.ok(s.short());c.setData({smsAvailable:true});c.setMode('sms');c.onPhoneInput({detail:{value:'13800138000'}});await c.onSendCode();c.onCodeInput({detail:{value:'123456'}});await c.onSubmit();const submit=s.calls.find(x=>x.data.action==='loginOrRegister');assert(submit);assert.strictEqual(submit.data.method,'phoneCode');assert(!('password'in submit.data));});

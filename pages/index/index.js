@@ -16,12 +16,12 @@ Page({
       if (restored && restored.contextReady && restored.url === '/pages/account/bind/bind' &&
           session.authState().routeState === 'needsBinding') {
         const url = session.browseUnbound();
-        if (!this._navigated) { this._navigated = true; wx.redirectTo({ url }); }
+        this.redirectEntry(url);
         return;
       }
       // R3-A01：有效 context（即使持久恢复 needsRetry）一律自动进入，不要求“仅本次进入”。
       if (restored && restored.url && !(restored.onboardingRequired && this._intent && this._intent.holdFoundation)) {
-        if (!this._navigated) { this._navigated = true; wx.redirectTo({ url: restored.url }); } return;
+        this.redirectEntry(restored.url); return;
       }
       const notice = session.resumeNotice();
       const identityPending = notice.visible && notice.state === 'identityPending';
@@ -44,6 +44,11 @@ Page({
     }
   },
   homeUrlByRole: landingUrl,
+  redirectEntry(url) {
+    nav.redirectEntry(this, url, () => {
+      this.setData({ loading: false, errorMessage: '页面未打开，请点击重试恢复' });
+    });
+  },
   onRetry() {
     const notice = session.resumeNotice();
     if (notice.state === 'identityPending') {
@@ -57,7 +62,7 @@ Page({
     if (this.data.loading || this.data.sheetOpen || this._entering) return;
     if (session.authState().entryFoundation) {
       this._entering = true;
-      try { const out = await session.continueEntry(); if (!this._unloaded && out && out.url && !this._navigated) { this._navigated = true; wx.redirectTo({ url: out.url }); } }
+      try { const out = await session.continueEntry(); if (!this._unloaded && out && out.url) this.redirectEntry(out.url); }
       catch (e) { if (!this._unloaded) { this.setData({ errorMessage: e.message }); if (e.code === 'UNAUTHORIZED') this.openLogin(); } }
       finally { this._entering = false; }
       return;
@@ -71,5 +76,5 @@ Page({
   },
   onSheetVisibility(e) { if (!this._unloaded) this.setData({ sheetOpen: !!e.detail.visible }); },
   beforeLeave() { const sheet = this.selectComponent('#login-sheet'); if (sheet && this.data.sheetOpen) { sheet.close(); return false; } return true; },
-  onUnload() { this._unloaded = true; const sheet = typeof this.selectComponent === 'function' && this.selectComponent('#login-sheet'); if (sheet) sheet.close(); },
+  onUnload() { this._unloaded = true; nav.cancelEntryRedirect(this); const sheet = typeof this.selectComponent === 'function' && this.selectComponent('#login-sheet'); if (sheet) sheet.close(); },
 });

@@ -1,5 +1,6 @@
 'use strict';
 const session = require('../../utils/session-state');
+const nav = require('../../utils/nav');
 const cloud = require('../../utils/cloud');
 const accountEntry = require('../../utils/account-entry');
 // 内存频控跨关层/切方式保留，挑战不放入页面 data/草稿/存储。
@@ -51,6 +52,7 @@ Component({
   },
   options: { addGlobalClass: true },
   data: { visible: false, mode: 'wechatPhone', phone: '', errorMessage: '', notice: '',
+    navigating: false, navigationRetry: false,
     submitting: false, sending: false, retrySeconds: 0, scrollHeight: 560, keyboardHeight: 0,
     termsAvailable: false, consentAccepted: false, secretEpochs: [0], theme: '',
     quickPhoneAvailable: true, smsAvailable: false, quickPhoneBusy: false,
@@ -104,6 +106,8 @@ Component({
       this.triggerEvent('visibility', { visible: true });
     },
     close() {
+      nav.cancelEntryRedirect(this);
+      this._navigationTicket = null;
       this._serial = (this._serial || 0) + 1;
       this.unbindLayoutListeners();
       this.clearLayoutAudit();
@@ -115,7 +119,7 @@ Component({
       this._preservedNotice = '';
       session.cancelAuthentication(this._authTicket); this._authTicket = null;
       clearInterval(this._timer); this._timer = null;
-      if (!this._dead) this.setData({ visible: false, errorMessage: '', submitting: false, quickPhoneBusy: false, consentAccepted: false, keyboardHeight: 0 });
+      if (!this._dead) this.setData({ visible: false, navigating: false, navigationRetry: false, errorMessage: '', submitting: false, quickPhoneBusy: false, consentAccepted: false, keyboardHeight: 0 });
       this.triggerEvent('visibility', { visible: false });
     },
     onContainerLeave() { if (this.data.visible) this.close(); },
@@ -283,6 +287,7 @@ Component({
     },
     onMode(e) { this.setMode(e.currentTarget.dataset.mode); },
     async onQuickPhone(e) {
+      if (this.data.navigating || this.data.navigationRetry) return;
       if (!this.data.visible || this.data.submitting || this.data.sending || this._authTransport) return;
       if (!this.data.quickPhoneAvailable) {
         this.setData({ errorMessage: '微信手机号授权暂不可用，请切换短信验证' });
@@ -327,6 +332,7 @@ Component({
       }
     },
     async onSubmit(forcedMode) {
+      if (this.data.navigating || this.data.navigationRetry) return;
       if (!this.data.visible || this.data.submitting || this.data.sending || this._authTransport) return;
       const mode = typeof forcedMode === 'string' ? forcedMode : this.data.mode, phoneE164 = phoneOf(this.data.phone), code = this._secrets.code || '';
       if (!['wechatPhone', 'sms'].includes(mode)) { this.setData({ errorMessage: '请选择手机号登录方式' }); return; }
@@ -400,8 +406,31 @@ Component({
           currentUrl = current && current.route ? '/' + current.route : '';
         } catch (error) { /* Unknown page stack falls through to normal routing. */ }
         if (currentUrl === outcome.url) { this.close(); return; }
-        this._navigated = true;
-        wx.redirectTo({ url: outcome.url });
+        this._navigationTicket = session.capture();
+        this.setData({ navigating: true, navigationRetry: false });
+        nav.redirectEntry(this, outcome.url, () => {
+          this.setData({ navigating: false, navigationRetry: true });
+        });
+      }
+    },
+    async onRetryNavigation() {
+      const serial = this._serial;
+      if (!this.active(serial) || !this.data.navigationRetry || this.data.navigating) return;
+      const ticket = this._navigationTicket;
+      this.setData({ navigating: true, navigationRetry: false });
+      try {
+        if (session.isCurrent(ticket) && session.authState().sessionToken) {
+          const result = await session.ensureContext({ retry: true });
+          if (!this.active(serial)) return;
+          if (session.isCurrent(ticket) && result && result.url) {
+            this.showOutcome(result);
+            return;
+          }
+        }
+      } catch (_) { /* 旧会话不可用时，不重放手机号凭据。 */ }
+      if (this.active(serial)) {
+        this._navigationTicket = null;
+        this.setData({ navigating: false, errorMessage: '无法继续当前登录，请重新验证' });
       }
     },
     onTerms() { this.setData({ errorMessage: '正式服务条款及隐私政策未配置，新账号暂不可用；未记录任何同意' }); },

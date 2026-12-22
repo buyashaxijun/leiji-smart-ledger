@@ -159,7 +159,31 @@ function returnToEntry() {
   entryIntent = { open: false, holdFoundation: true };
   wx.reLaunch({ url: '/pages/index/index' });
 }
+function cancelEntryRedirect(host) {
+  if (host._entryRedirect) clearTimeout(host._entryRedirect.timer);
+  host._entryRedirect = null;
+  host._navigated = false;
+}
+
+// 开发者工具可能已接受跳转，但目标页编译失败，原页仍未卸载。
+// 只恢复入口，不自动重复导航或认证。卸载和关闭会撤销当前尝试。
+function redirectEntry(host, url, onBlocked) {
+  if (host._navigated || host._unloaded || host._dead) return;
+  const attempt = {};
+  host._navigated = true;
+  host._entryRedirect = attempt;
+  function blocked() {
+    if (host._entryRedirect !== attempt) return;
+    cancelEntryRedirect(host);
+    if (!host._unloaded && !host._dead) onBlocked();
+  }
+  attempt.timer = setTimeout(blocked, 5000);
+  try { wx.redirectTo({ url, fail: blocked }); }
+  catch (_) { blocked(); }
+}
+
 module.exports = {
+  redirectEntry, cancelEntryRedirect,
   consumeEntryIntent, entryBridge, returnToEntry,
   SALES: SALES,
   ROLE: {

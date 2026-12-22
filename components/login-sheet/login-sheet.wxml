@@ -6,6 +6,11 @@
     </view>
     <scroll-view class="login-sheet__scroll" scroll-y="{{true}}" style="max-height:{{scrollHeight}}px;height:{{scrollHeight}}px;" enhanced="{{true}}" show-scrollbar="{{true}}">
       <view class="login-sheet__body {{a04NightClass}}">
+        <block wx:if="{{navigating || navigationRetry}}">
+          <view class="login-sheet__note" role="alert">{{navigating ? '登录成功，正在打开页面…' : '已登录，但页面未打开。可以直接继续，无需再次授权手机号。'}}</view>
+          <button wx:if="{{navigationRetry}}" class="login-sheet__primary" bindtap="onRetryNavigation">继续进入</button>
+        </block>
+        <block wx:else>
         <block wx:if="{{mode === 'wechatPhone'}}">
           <view class="login-sheet__note {{a04NightClass}}">使用当前微信绑定的手机号验证身份。未注册账号会在同意条款后自动创建基础账号，不会自动取得经营权限。</view>
           <view wx:if="{{!quickPhoneAvailable}}" class="login-sheet__error">手机号快捷验证暂不可用，请切换验证码登录。</view>
@@ -35,6 +40,7 @@
         <button wx:if="{{registrationLoaded && !termsAvailable}}" class="login-sheet__terms" bindtap="onTerms">正式服务条款暂不可用 · 新账号注册关闭</button>
         <button wx:if="{{registrationFailed}}" class="login-sheet__terms" bindtap="retryRegistrationOptions">注册配置读取失败 · 点击重试</button>
         <view class="login-sheet__note {{a04NightClass}}">手机号是唯一登录凭证；新账号不会自动获得代理绑定或老板资格。</view>
+        </block>
       </view>
     </scroll-view>
   </view>
