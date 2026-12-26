@@ -17,6 +17,8 @@
           <view class="jade-detail-value">{{plan.activeMemberCount}} / {{plan.memberLimit}}</view>
         </view>
         <view class="jade-main-note" wx:if="{{plan.expiryText}}">{{plan.expiredPaidPlan ? '原会员已到期' : '有效至'}} {{plan.expiryText}}（北京时间）</view>
+        <view class="jade-main-note" wx:if="{{plan.expiryNotice}}">{{plan.expiryNotice}}</view>
+        <view class="jade-main-note" wx:if="{{plan.capacityNotice}}">{{plan.capacityNotice}}</view>
       </view>
       <view class="jade-main-note" wx:if="{{notice}}">{{notice}}</view>
       <view class="jade-main-note" wx:if="{{reminderNotice}}">{{reminderNotice}}</view>

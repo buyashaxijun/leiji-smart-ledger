@@ -30,6 +30,7 @@ Component({
   },
 
   lifetimes: {
+    detached() { this._detached = true; },
     ready() {
       this.maybeShowDaily().catch(() => null);
     },
@@ -54,6 +55,7 @@ Component({
       if (!session.userReady()) return null;
       if (this._dailyFlight) return this._dailyFlight;
       if (this.data.visible) return null;
+      const ticket = session.capture(), day = this.dayKey();
       this._dailyFlight = (async () => {
       try {
         if (wx.getStorageSync(this.dayKey())) return null;
@@ -66,11 +68,14 @@ Component({
       } catch (err) {
         return null;
       }
-      if (!(Number(data.outstandingCents) > 0)) return data;
+      if (this._detached || !session.isCurrent(ticket) || !session.userReady() || day !== this.dayKey()) return null;
+      if (this.data.visible || !(Number(data.outstandingCents) > 0)) return data;
+      // 同时加载的另一页面可能已在本次读取期间展示。
+      try { if (wx.getStorageSync(day)) return null; } catch (_) { /* 存储不可用时仍按服务端结果提醒 */ }
       this._mode = 'daily';
       this._summary = data;
       // “每日一次”从首次展示起生效：用户切页不会把同一个提醒重复弹出。
-      try { wx.setStorageSync(this.dayKey(), true); } catch (err) { /* 存不下时下次仍可提醒，不伪造已存储 */ }
+      try { wx.setStorageSync(day, true); } catch (err) { /* 存不下时下次仍可提醒，不伪造已存储 */ }
       this.setData({
         visible: true,
         mode: 'daily',
@@ -133,6 +138,7 @@ Component({
     },
 
     async openContact() {
+      const ticket = session.capture();
       let text = '';
       try {
         const data = await call('tenantSettings', {
@@ -144,6 +150,7 @@ Component({
       } catch (err) {
         text = '';
       }
+      if (this._detached || !session.isCurrent(ticket) || !session.userReady()) return;
       this._contactText = text;
       this.setData({
         visible: true,

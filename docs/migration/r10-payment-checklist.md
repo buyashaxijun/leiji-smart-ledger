@@ -2,14 +2,14 @@
 
 2026-12-21 · 项目 9 · [R12 沙箱操作手册](../60-runbook.md) · [R10 任务书](../../tasks/r10-ledger-payment-20261220.md) · [R11 任务书](../../tasks/r11-membership-reminders-20261221.md)
 
-**已知进度**　需求方已在小程序后台签署虚拟支付协议。2026-12-21 截图显示开发版本已建六个道具，全部未发布，价格与本地一致。需求方确认两张季卡图片已改。基础配置截图的 AppID 与项目一致，已显示 OfferID 和沙箱、现网 AppKey 查看入口，平台路径与苹果 IAP 开关均关闭。未读取密钥，未核实云端变量、发货路由、沙箱或真实付款。本地代码已包含正式接口。当前先保持新单关闭。
+**已知进度**　需求方已在小程序后台签署虚拟支付协议。2026-12-21 截图显示开发版本已建六个道具，全部未发布，价格与本地一致。需求方确认两张季卡图片已改。基础配置截图的 AppID 与项目一致，已显示 OfferID 和沙箱、现网 AppKey 查看入口，平台路径与苹果 IAP 开关均关闭。R17 在 test 核实两支付函数环境标识为 1，OfferID 为 1450769587，六款道具已按截图配置。新单、长卡、查单、旧支付与提醒开关关闭，两个支付函数均未配置支付密钥及小程序密钥。尚未验收真实发货、退款、密钥、模板和平台审核。
 
 ## 一、管理员先做什么
 
 1. 登录[微信公众平台](https://mp.weixin.qq.com/)，选中项目 9 的小程序。确认 AppID 为 `wx18411c8100c8cf95`，进入虚拟支付管理页面，查看功能状态。若显示审核中或待补材料，先按页面提示处理。签约记录本身不能证明已可收款。
 2. 发布前核对两张季卡商品图与详情均为 90 天。若换图时重建了商品，同步核对实际 ID。使用普通道具直购，仅手动购买。对照名称、价格、权益说明和启用状态。记录后台实际的商品 ID，不能用会员代码猜测商品 ID。若有审核，等相应商品通过。
 3. 在基础配置中找到 OfferID 和对应环境的 AppKey。AppSecret 来自同一小程序的开发配置。只由管理员在云端录入密钥，不发到聊天，不上传截图，不保存到前端、Git 或验收日志。若找不到既有密钥，先联系管理人，避免重置导致其他业务中断。
-4. 2026-12-21 项目 9 官方 CLI 已能只读查询环境及云函数列表，尚未核实部署权限。确认已创建独立的 test 环境，首次查询时函数列表为空。项目仍默认连接 cloud1，不能将控制台选择 test 视作前端已切换。
+4. R17 已用官方 CLI 部署并核对 test 函数。项目仍默认连接 cloud1，不能将控制台选择 test 视作前端已切换。
 5. 先核实独立测试环境和权限，避免覆盖正式路由。在[云开发控制台的消息推送配置](https://docs.cloudbase.net/practices/use-wechat-message)查看已有规则。测试环境部署和回读完成后，按[虚拟支付事件说明](https://github.com/TencentCloudBase/CloudBase-AI-Toolkit/blob/main/config/source/skills/cloudbase-wechat-integration/references/virtual-payment.md)核对消息类型 event，订阅 `xpay_goods_deliver_notify` 并将受信任路由指向本项目的 `paymentCallback`。核对真实事件格式和应答。若页面只提供 HTTP URL，需要另核对网关验真、解密和转发。不能把函数名填作网址或将未经验证的公网请求直接接入。iOS 另核 Apple IAP、商品和客户端支持情况。
 
 | 会员代码 | 商品名称 | 开发版本道具 ID | 单价 | 天数 | 成员上限 |
@@ -21,13 +21,13 @@
 | supreme | 高级会员季卡 | huiyuan2_120 | 270 元 | 90 | 1000 |
 | supreme | 高级会员年卡 | huiyuan2_365 | 960 元 | 365 | 1000 |
 
-月卡沿用旧价。季卡为 3 张月卡的九折，年卡为 12 张月卡的八折。需求方已确认两张季卡均为 90 天，售价不变。两张季卡的 ID 仍以 _120 结尾，仅作标识，代码按 quarter 发 90 天。若后台改了 ID，务必同步修改对应映射。表格仅记录截图值，尚未写入云端。使用固定天数，商品说明中写清天数。油品和业务订单不接入支付。旧 0.10 元接口与会员权益无关。
+月卡沿用旧价。季卡为 3 张月卡的九折，年卡为 12 张月卡的八折。需求方已确认两张季卡均为 90 天，售价不变。两张季卡的 ID 仍以 _120 结尾，仅作标识，代码按 quarter 发 90 天。若后台改了 ID，务必同步修改对应映射。表格是 test 关闭态的配置值，最终 ID、审核和发布状态仍需后台复核。使用固定天数，商品说明中写清天数。油品和业务订单不接入支付。旧 0.10 元接口与会员权益无关。
 
 同档未到期随时续费，从原到期时间顺延。服务端发货时若已到期，按新购，从发货确认时间起算。无宽限期或自动扣款。换档沿用原有逻辑，立即切换额度并保留剩余时长，低于已使用额度的方案会被拦截。开放长周期前应确认换档口径，尤其是初级年卡剩余时长能否全部带入高级会员。
 
 ## 二、云端需要填写什么
 
-沙箱只在 test 隔离环境联调，核对测试包、云函数、数据库和发货路由均指向 test。正式业务库为 `cloud1-d0g54l5o1508c879f`。由授权管理员在云函数环境变量中分别设置，保存后核对生效版本。下表表示本地源代码的读取方式，未读取线上值。
+沙箱只在 test 隔离环境联调，核对测试包、云函数、数据库和发货路由均指向 test。正式业务库为 `cloud1-d0g54l5o1508c879f`。由授权管理员在云函数环境变量中分别设置，保存后核对生效版本。下表说明启用条件，R17 仅回读 test 的非敏感配置及密钥是否存在，未读取生产配置。
 
 | 变量 | paymentService | paymentCallback | 填写内容 |
 |---|---|---|---|
@@ -43,7 +43,8 @@
 | VIRTUAL_PAY_PRODUCT_SUPREME_QUARTER | 选填 | — | huiyuan2_120（90 天） |
 | VIRTUAL_PAY_PRODUCT_SUPREME_YEAR | 选填 | — | huiyuan2_365（365 天） |
 | MEMBERSHIP_LONG_CARDS_ENABLED | 保持 0 | — | 确认价格、时长、换档规则并通过审核后才考虑改 1 |
-| VIRTUAL_PAY_QUERY_ENABLED | 填 1 | — | 查单开关，停开新单时仍保留 |
+| VIRTUAL_PAY_QUERY_ENABLED | 当前 0 | — | 准备好后先开查单。存在未决订单时，停开新单仍须保留查单 |
+| VIRTUAL_PAY_NOTIFY_SOURCE | — | 暂空 | 先核实微信云推送真实来源值。仅匹配来源且无客户端身份、无 HTTP 包装才进入处理 |
 | MEMBERSHIP_PAYMENT_ENABLED | 先填 0 | — | 新单开关。只有具备受控实测条件且获准后才改 1 |
 | PAYMENT_ENABLED | 保持 0 | — | 旧测试入口，勿用于开通会员 |
 
@@ -74,6 +75,14 @@
 6. 邮件仅做备选，未接入或收集邮箱。[腾讯云邮件推送](https://cloud.tencent.com/document/product/1288/47930)每账号共 1000 封免费，用完后按 0.0019 元每封估算，另计发信域名及相关服务费用。
 
 [微信订阅授权](https://developers.weixin.qq.com/miniprogram/dev/api/open-api/subscribe-message/wx.requestSubscribeMessage.html) · [云函数定时触发器](https://cloud.tencent.com/document/product/583/9708)
+
+## R17 只读核账与退款边界
+
+1. 管理员导出相同环境、同一收款时间范围和同一截止时刻的会员支付明细。平台侧取已付订单，含发生退款的原支付单。将未发货的付款也纳入。仅使用脱敏的两个 UTF-8 JSON 数组，文件放在私有目录。不要提供密钥、openid、手机号和完整支付原文。该工具不连接微信，也不自动下载或转换账单。
+2. 两份数组共用 outTradeNo、wxOrderId、productId、currency、env。商户单号以 VP 开头，币种 CNY，环境为数字。左侧取本地 payment_orders 的 planCode、term、amountCents、status、appliedAt、membershipEndsAt、deleted。右侧取支付记录的 paidCents、累计确认退款 refundedCents、是否仍有待决退款 refundPending 布尔值。金额均为整数分，时间为毫秒。不得把缺失的退款信息擅自填为零。
+3. 运行 `node tools/reconcile-membership.cjs 本地.json 平台.json`。返回码 0 代表快照匹配，1 代表异常，2 代表输入无法读取。输出仅含汇总和从 1 开始的数组序号。发现缺单、重复、超额退款、尚未发货或收据不一致，按序号回查原始记录，禁止据此脚本自动调账。真实对账还须核实平台全量性、退款单、当前权益及前后续费关系。
+4. 微信云开发可信推送依赖平台校验。当前函数不接受裸 HTTP，不将出站查询签名当作入站验签。平台[消息推送](https://docs.cloudbase.net/practices/use-wechat-message)中同一类型及事件仅能路由至一个环境，核实隔离前不切换。已确认微信工具支持 xpay_goods_deliver_notify 与 xpay_refund_notify，未见 test 已配置这些事件。
+5. [腾讯云开发虚拟支付说明](https://github.com/TencentCloudBase/CloudBase-AI-Toolkit/blob/main/config/source/skills/cloudbase-wechat-integration/references/virtual-payment.md)要求区分退款受理、通知与最终退款。全额、部分、叠加续费和跨档退款仍需确定权益处理方案。尚未实现退款通知与自动回收，已发货单查询本地缓存。禁止把发货通知重放当成退款处理。上线前还需验证待付订单后台补查与平台发货确认，当前以回调及会员页重查为主。
 
 ## 参考与边界
 

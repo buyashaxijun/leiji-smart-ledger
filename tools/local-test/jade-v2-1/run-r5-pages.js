@@ -237,6 +237,21 @@ test('R5-P04', '欠款提醒：同账号租户设备同一上海日只展示一�
   return '当天一次；跨日/换作用域重新出现';
 });
 
+test('R17-DEBT','并发跨页面只弹一次，换号后丢弃旧欠款',async()=>{
+ wxMock.reset();setIdentity({role:'user',openid:'client-a',tenant:'shop-a'});
+ const cfg=wxMock.loadComponent('components/debt-reminder/debt-reminder.js');
+ const make=()=>wxMock.instantiateComponent(cfg,{});
+ const a=make(),b=make();const amounts=async()=>({outstandingCents:200});
+ a.summary=b.summary=amounts;
+ await Promise.all([a.maybeShowDaily(),b.maybeShowDaily()]);
+ assert.equal([a,b].filter(p=>p.data.visible).length,1);
+ setIdentity({role:'user',openid:'client-b',tenant:'shop-b'});
+ const stale=make();stale.summary=amounts;const pending=stale.maybeShowDaily();
+ setIdentity({role:'user',openid:'client-c',tenant:'shop-c'});
+ await pending;assert(!stale.data.visible);
+ const current=make();current.summary=amounts;await current.maybeShowDaily();assert(current.data.visible);
+ return '并发展示一次，跨账号延迟结果无效';
+});
 test('R5-P05', '欠款提醒：读取失败抛出给提交页，联系管理展示并复制自由文本', async function () {
   wxMock.reset();
   setIdentity({ role: 'user', openid: 'contact-user' });

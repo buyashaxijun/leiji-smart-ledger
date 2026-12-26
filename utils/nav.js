@@ -172,14 +172,22 @@ function redirectEntry(host, url, onBlocked) {
   const attempt = {};
   host._navigated = true;
   host._entryRedirect = attempt;
-  function blocked() {
+  function blocked(reason, error) {
     if (host._entryRedirect !== attempt) return;
     cancelEntryRedirect(host);
-    if (!host._unloaded && !host._dead) onBlocked();
+    // 只保留页面路径与错误分类，不记录 URL 参数、会话或原始响应。
+    const msg = String(error && (error.errMsg || error.message) || '');
+    const detail = /getRootFactory|compile|编译/i.test(msg) ? 'COMPILE' :
+      /not found|not exist/i.test(msg) ? 'PAGE_NOT_FOUND' : reason;
+    const path = String(url).split(/[?#]/)[0];
+    console.error('[entry.redirect]', { reason, detail,
+      page: /^\/pages\/[a-zA-Z0-9_/-]+$/.test(path) ? path : 'unknown',
+      errCode: Number.isSafeInteger(error && error.errCode) ? error.errCode : null });
+    if (!host._unloaded && !host._dead) onBlocked(detail);
   }
-  attempt.timer = setTimeout(blocked, 5000);
-  try { wx.redirectTo({ url, fail: blocked }); }
-  catch (_) { blocked(); }
+  attempt.timer = setTimeout(() => blocked('TIMEOUT'), 5000);
+  try { wx.redirectTo({ url, fail: error => blocked('FAIL', error) }); }
+  catch (error) { blocked('THROW', error); }
 }
 
 module.exports = {

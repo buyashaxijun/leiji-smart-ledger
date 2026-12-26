@@ -1276,8 +1276,9 @@ function entryProfilePending(a) {
     && ['registerAccount', 'chooseIdentity', 'customerProfile', 'ownerProfile'].includes(a.nextStep);
 }
 
-async function bootstrapEntryOwner(current) {
+async function bootstrapEntryOwner(current, isActive) {
   if (!current || current.nextIdentity !== 'owner' || !current.contextToken) throw authError('ONBOARDING_REQUIRED', '老板身份尚未就绪');
+  const ticket = capture(), ownerAccount = current.accountId;
   const data = await require('./cloud').call('activationService', {
     schemaVersion: 2,
     action: 'bootstrapOwner',
@@ -1289,9 +1290,12 @@ async function bootstrapEntryOwner(current) {
       !(data.publicCode === null || typeof data.publicCode === 'string' && /^[A-Z0-9]{6}$/.test(data.publicCode))) {
     throw authError('CONTRACT_MISSING', '代理初始化响应不完整');
   }
+  if (!isActive() || !isCurrent(ticket) || !ownerAccount || authState().accountId !== ownerAccount) {
+    throw authError('SESSION_CHANGED', '开通期间账号已变化');
+  }
   await switchAccountIdentity('owner');
   const after = authState();
-  if (after.routeState !== 'ready' || after.role !== 'admin' || !after.contextToken) {
+  if (after.accountId !== ownerAccount || after.routeState !== 'ready' || after.role !== 'admin' || !after.contextToken) {
     throw authError('CONTRACT_MISSING', '代理初始化后经营身份未就绪');
   }
   return contextUrl(after);
@@ -1349,7 +1353,7 @@ function entryOutcome() {
   return { url,
     onboardingRequired: true, contextReady: false, deviceResumeEnabled: false, nextStep: a.nextStep };
 }
-async function continueEntry() {
+async function continueEntry(isActive = () => true) {
   const a = authState(), g = appData();
   if (!a.entryFoundation) return ensureContext({ retry: true });
   const wasOwnerEntry = a.selectedIdentity === 'owner';
@@ -1357,10 +1361,14 @@ async function continueEntry() {
   if (entryProfilePending(a)) return entryOutcome();
   g.pendingLogin = g.pendingLogin || { enableKey: requestId(), grantSaved: false, error: null };
   // 资料完成也必须由原 CLOCK 刷新核实，nextStep=ready 不会直接落地。
-  const outcome = await activatePersistentLogin(g.authGeneration);
+  const epoch = g.authGeneration;
+  const outcome = await activatePersistentLogin(epoch);
+  checkGeneration(epoch);
+  if (!isActive()) throw authError('SESSION_CHANGED', '已离开身份选择页');
   const current = authState();
   if (wasOwnerEntry && outcome.contextReady && current.nextIdentity === 'owner' && current.routeState === 'needsActivation' && current.contextToken) {
-    return Object.assign({}, outcome, { url: await bootstrapEntryOwner(current), ownerSetup: true });
+    const url = await bootstrapEntryOwner(current, isActive);
+    return Object.assign({}, outcome, { url, ownerSetup: true, landingTicket: capture() });
   }
   if (current.profileDeferred && current.contextToken && ['needsBinding', 'needsActivation'].includes(current.routeState)) {
     return Object.assign({}, outcome, { url: browseUnbound(), restrictedBrowse: true });

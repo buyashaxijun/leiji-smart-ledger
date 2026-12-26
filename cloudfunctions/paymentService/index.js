@@ -20,7 +20,7 @@ function config() {
     envId: String(process.env.WX_PAY_ENV_ID || process.env.R4_ENTRY_ENV_ID || '').trim(), callback: 'paymentCallback',
   };
 }
-function configured(c) { return !!(c.enabled && c.subMchId && c.envId); }
+function configured(c) { return !!(cloud.getWXContext().ENV !== 'test-d6go69838dda39cd3' && c.enabled && c.subMchId && c.envId); }
 function productIdFor(planCode, term = 'month') {
   const suffix = term === 'month' ? '' : '_' + term.toUpperCase();
   return String(process.env['VIRTUAL_PAY_PRODUCT_' + planCode.toUpperCase() + suffix] || '').trim();
@@ -68,9 +68,11 @@ function virtualConfig(planCode, term) {
 }
 function virtualConfigured(c) {
   // 项目 9 当前业务库不得接收沙箱会员权益。
-  const production = cloud.getWXContext().ENV === 'cloud1-d0g54l5o1508c879f';
+  const runtime = cloud.getWXContext();
+  const allowed = runtime.ENV === 'test-d6go69838dda39cd3' ? 1 :
+    runtime.ENV === 'cloud1-d0g54l5o1508c879f' ? 0 : null;
   return !!(c.appid && c.appSecret && c.offerId && c.appKey && c.productId &&
-    (c.env === 0 || (c.env === 1 && !production)));
+    c.appid === 'wx18411c8100c8cf95' && runtime.APPID === c.appid && allowed !== null && c.env === allowed);
 }
 function orderIdFor(accountId, clientRequestId) { return 'po_' + auth.hash(accountId + '\0' + clientRequestId).slice(0, 40); }
 function outTradeNoFor(accountId, clientRequestId) { return 'OT' + auth.hash(accountId + '\0' + clientRequestId).slice(0, 30); }
@@ -124,6 +126,11 @@ async function applyMembershipOrder(orderId, proof, nowMs) {
     const fresh = await tx.collection('payment_orders').doc(String(orderId)).get().catch(function () { return null; });
     const order = fresh && fresh.data;
     if (!order) throw membership.error('ORDER_NOT_FOUND');
+    if (order.deleted || !['pending', 'applied', 'paid'].includes(order.status) ||
+        order.payerOpenId !== proof.payerOpenId || order.accountId !== proof.accountId ||
+        order.tenantId !== proof.tenantId || order.productId !== proof.productId ||
+        order.env !== proof.env || order.offerId !== proof.offerId) throw membership.error('PAYMENT_MISMATCH');
+    if ((order.status === 'applied') !== !!order.appliedAt) throw membership.error('PAYMENT_MISMATCH');
     if (order.appliedAt) return membershipPublic(order);
     if (String(order.outTradeNo) !== String(proof.outTradeNo) ||
         Number(order.amountCents) !== Number(proof.orderFee)) throw membership.error('PAYMENT_MISMATCH');
@@ -243,6 +250,7 @@ async function createMembershipOrder(event, loaded, id) {
       order.payerOpenId !== loaded.wx.openid || order.env !== c.env ||
       order.productId !== c.productId || order.offerId !== c.offerId ||
       order.amountCents !== plan.priceCents) return fail('IDEMPOTENCY_CONFLICT', id, false);
+  if (order.deleted || (order.status === 'applied') !== !!order.appliedAt || !['pending', 'applied', 'paid'].includes(order.status)) return fail('PAYMENT_MISMATCH', id, false);
   if (order.status === 'applied' || order.status === 'paid') {
     return ok(Object.assign(membershipPublic(order), { payData: null }));
   }
@@ -288,6 +296,11 @@ async function queryMembershipOrder(event, loaded, id) {
       String(order.purpose || '').indexOf('membership_') !== 0) {
     return fail('NOT_FOUND', id, false);
   }
+  if (order.deleted || order.payerOpenId !== loaded.wx.openid || order.tenantId !== await ownerTenantOf(loaded)) {
+    return fail('NOT_FOUND', id, false);
+  }
+  if (['closed', 'refunded'].includes(order.status)) return ok(membershipPublic(order));
+  if ((order.status === 'applied') !== !!order.appliedAt || !['pending', 'applied', 'paid'].includes(order.status)) return fail('PAYMENT_MISMATCH', id, false);
   if (order.status === 'applied') return ok(membershipPublic(order));
   if (!membership.cardOf(order.planCode, order.term)) return fail('PAYMENT_MISMATCH', id, false);
   const c = virtualConfig(order.planCode, order.term);
@@ -322,6 +335,8 @@ async function queryMembershipOrder(event, loaded, id) {
   try {
     return ok(await applyMembershipOrder(order._id, Object.assign({}, query, {
       outTradeNo: query.orderId,
+      payerOpenId: order.payerOpenId, accountId: order.accountId, tenantId: order.tenantId,
+      productId: order.productId, env: order.env, offerId: order.offerId,
     }), Date.now()));
   } catch (err) {
     const code = String(err && err.code || 'PAYMENT_APPLY_FAILED');
@@ -404,7 +419,8 @@ exports.main = async function (event = {}) {
     };
     const allowed = fields[event.action];
     if (!allowed) return fail('INVALID_PARAM', id, false);
-    if (Object.keys(event).some(function (key) { return !allowed.includes(key); })) return fail('INVALID_PARAM', id, false);
+    // 微信云调用附加的传输字段不参与认证。身份只从 SDK 上下文和服务端会话读取。
+    if (Object.keys(event).some(key => key !== 'userInfo' && key !== 'tcbContext' && !allowed.includes(key))) return fail('INVALID_PARAM', id, false);
     const loaded = await auth.loadSession(db, event.sessionToken, cloud);
     if (loaded.error) return fail(loaded.error, id, false);
     if (event.action === 'createOwnerTestOrder') return await createOwnerTestOrder(event, loaded, id);

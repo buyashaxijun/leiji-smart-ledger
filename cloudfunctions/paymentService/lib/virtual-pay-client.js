@@ -126,15 +126,22 @@ async function queryOrder(input) {
     throw err;
   }
   const order = response.order || {};
+  // null、空串和布尔值不能被转换成“初始化失败”或普通支付。
+  const integer = value => {
+    const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    return Number.isSafeInteger(n) && n >= 0 ? n : NaN;
+  };
+  const status = integer(order.status);
+  if (!Number.isSafeInteger(status)) throw new Error('QUERY_ORDER_INVALID_STATUS');
   return {
     orderId: String(order.order_id || ''),
-    wxOrderId: String(order.wx_order_id || ''),
-    status: Number(order.status),
-    orderFee: Number(order.order_fee),
-    paidFee: Number(order.paid_fee),
+    wxOrderId: typeof order.wx_order_id === 'string' ? order.wx_order_id.trim() : '',
+    status,
+    orderFee: integer(order.order_fee),
+    paidFee: integer(order.paid_fee),
     paidTime: Number(order.paid_time) || 0,
-    orderType: order.order_type == null ? NaN : Number(order.order_type),
-    rawStatus: Number(order.status),
+    orderType: integer(order.order_type),
+    rawStatus: status,
   };
 }
 

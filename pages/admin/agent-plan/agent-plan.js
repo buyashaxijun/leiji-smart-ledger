@@ -102,7 +102,6 @@ function sleep(ms) {
 
 function friendlyPaymentError(err) {
   if (!err) return '支付暂时不可用';
-  if (err.code === 'PAYMENT_CANCELLED') return '已取消支付，未扣款';
   if (err.code === 'PAYMENT_NOT_ENABLED') return '会员支付尚未完成平台配置';
   if (err.code === 'PAYMENT_MISMATCH') return '支付金额或商品校验失败，会员未变更';
   if (err.code === 'PLAN_CAPACITY_TOO_LOW') return '当前成员数超过目标额度，不能降级';
@@ -194,6 +193,11 @@ Page({
       if (latest && latest.status === 'applied') {
         this.rememberOrder('');
         this.setData({notice:'会员已生效，成员额度已更新'});
+        return this.loadPlan();
+      }
+      if (latest && ['closed','refunded'].includes(latest.status)) {
+        this.rememberOrder('');
+        this.setData({notice:latest.status === 'refunded' ? '原订单已退款，请核对当前会员权益' : '原订单已关闭，请核对记录后再购买'});
         return this.loadPlan();
       }
       if (latest && [0, 6].includes(latest.platformStatus)) {
@@ -306,7 +310,12 @@ Page({
       }
       await this.checkOrder(ticket, 3);
     } catch (err) {
-      if (err && err.code === 'PAYMENT_CANCELLED') this.rememberOrder('');
+      // 收银台退出与订单终态不同步。保留待查单号，避免中断时再次付款。
+      if (err && ['PAYMENT_CANCELLED', 'PAYMENT_FAILED'].includes(err.code) && this._orderId &&
+          !this._unloaded && session.alive(this, ticket) && this._key === pendingKey()) {
+        try { await this.checkOrder(ticket, 1); return; }
+        catch (_) { /* 未获权威结果，保留原单供稍后重查 */ }
+      }
       if (session.alive(this,ticket)) this.setData({
         notice: this._orderId ? '支付结果暂未确认，请查询原订单，勿重复付款' : friendlyPaymentError(err),
       });

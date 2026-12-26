@@ -26,7 +26,7 @@
           <view class="jade-main-note identity-card__note">管理代理业务；选择不等于已开通经营</view>
         </view>
       </view>
-      <view wx:if="{{initial}}" class="jade-main-note">选择后会询问“现在填写”或“暂不填写”。暂不填写会先进入受限首页，可随时补资料、填写代理码或继续老板开通。</view>
+      <view wx:if="{{initial}}" class="jade-main-note">选择后会询问“现在填写”或“暂不填写”。老板暂不填写也可开通免费版并进入账面，客户可稍后补资料和填写代理码。</view>
       <view wx:if="{{errorMessage}}" class="jade-error">{{errorMessage}}</view>
       <button wx:if="{{errorMessage}}" class="jade-main-link" bindtap="onReload">重新核对</button>
       <button wx:if="{{!initial}}" class="jade-button jade-main-primary" bindtap="onContinue" disabled="{{loading || switching || !selected || errorMessage}}">{{switching ? '核实中…' : '继续'}}</button>

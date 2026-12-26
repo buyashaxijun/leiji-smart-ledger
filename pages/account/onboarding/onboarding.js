@@ -21,8 +21,11 @@ Page({
       if (this._unloaded || !session.isCurrent(ticket)) return;
       if (v.nextStep === 'chooseIdentity') { wx.redirectTo({ url: '/pages/account/identity/identity' }); return; }
       if (!['customerProfile', 'ownerProfile'].includes(v.nextStep)) {
-        const out = await session.continueEntry();
-        if (!this._unloaded && sameAccount(ticket, accountId) && out && out.url) wx.redirectTo({ url: out.url });
+        const out = await session.continueEntry(() => !this._unloaded);
+        if (!this._unloaded && accountStillCurrent(accountId) && out && out.url &&
+            (out.ownerSetup ? session.isCurrent(out.landingTicket) : sameAccount(ticket, accountId))) {
+          nav.redirectEntry(this, out.url, detail => this.setData({ loading: false, errorMessage: '页面未打开，请重新核对（' + detail + '）' }));
+        }
         return;
       }
       const a = session.authState(), identity = v.selectedIdentity, profile = v.identityProfile || {};
@@ -45,7 +48,7 @@ Page({
     this.setData({ [key]: e.detail.value });
     session.entryDraft(session.pick(this, FIELDS));
   },
-  dirty() { return this.data.loaded && this._initial !== JSON.stringify(FIELDS.map(k => this.data[k] || '')); },
+  dirty() { return !this.data.continuationReady && this.data.loaded && this._initial !== JSON.stringify(FIELDS.map(k => this.data[k] || '')); },
   async onReload() {
     if (this.data.saving || this.data.continuing) return;
     if (this.dirty() && !await session.confirmLeave(this, true, false)) return;
@@ -75,6 +78,7 @@ Page({
       saved = true;
       if (this._unloaded || !session.isCurrent(ticket)) return;
       session.entryDraft(null);
+      this._savedAccount = accountId;
       this.setData({ saving: false, continuationReady: true, statusMessage: '资料已保存，正在建立经营身份…' });
     } catch (e) {
       if (!this._unloaded && session.isCurrent(ticket)) this.setData({ conflict: e.code === 'VERSION_CONFLICT', errorMessage: e.code === 'VERSION_CONFLICT' ? '资料版本已变化。本次输入保留，请明确重新读取后再保存' : (e.message || '保存结果未确认，请核对；不会自动重发') });
@@ -84,21 +88,29 @@ Page({
     }
   },
   async continueSavedProfile(ticket, accountId) {
-    if (!this.data.continuationReady || this.data.continuing) return;
+    if (this._unloaded || this._navigated || !this.data.continuationReady || this.data.continuing) return;
+    if (!accountId || this._savedAccount !== accountId || !session.isCurrent(ticket)) {
+      this.setData({ errorMessage: '账号已变化，请返回入口重新核对' });
+      return;
+    }
     this.setData({ continuing: true, errorMessage: '', statusMessage: '资料已保存，正在建立经营身份…' });
     try {
-      const out = await session.continueEntry();
+      const out = await session.continueEntry(() => !this._unloaded);
       if (this._unloaded || !accountStillCurrent(accountId)) return;
       if (out && (out.error || out.pendingLogin === true && out.deviceResumeEnabled !== true)) {
         this.setData({ errorMessage: ((out.error && out.error.message) || '进入核实未完成') + '；资料已保存，不会重复保存。' });
-      } else if (out && out.url) wx.redirectTo({ url: out.url });
+      } else if (out && out.url && (out.ownerSetup ? session.isCurrent(out.landingTicket) : sameAccount(ticket, accountId))) {
+        nav.redirectEntry(this, out.url, detail => this.setData({
+          errorMessage: '资料已保存，页面未打开（' + detail + '），请继续建立身份'
+        }));
+      }
       else this.setData({ statusMessage: '资料已保存，经营身份尚未就绪。请点击“继续建立身份”。' });
     } catch (e) {
       if (!this._unloaded && accountStillCurrent(accountId)) {
         this.setData({ errorMessage: (e.message || '进入核实未完成') + '；资料已保存，不会重复保存。' });
       }
     } finally {
-      if (!this._unloaded && accountStillCurrent(accountId)) this.setData({ continuing: false });
+      if (!this._unloaded) this.setData({ continuing: false });
     }
   },
   onContinueSaved() {
@@ -115,5 +127,5 @@ Page({
       finally { if (!this._unloaded) this.setData({ saving: false }); }
     } else nav.returnToEntry();
   },
-  onUnload() { this._unloaded = true; },
+  onUnload() { this._unloaded = true; nav.cancelEntryRedirect(this); },
 });

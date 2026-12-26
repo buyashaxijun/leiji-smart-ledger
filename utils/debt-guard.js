@@ -10,11 +10,13 @@ function contextToken() {
 
 async function summary() {
   if (!session.userReady()) throw new Error('请先确认用户身份');
+  const ticket = session.capture();
   const data = await call('oilRecord', {
     action: 'mySummary',
     schemaVersion: 2,
     contextToken: contextToken(),
   });
+  if (!session.isCurrent(ticket) || !session.userReady()) throw new Error('身份已变化，请重新核对欠款');
   if (!data || data.contractRevision !== '2.2' ||
       !Number.isSafeInteger(Number(data.outstandingCents)) || Number(data.outstandingCents) < 0 ||
       !Number.isSafeInteger(Number(data.reviewLimitCents)) || !Number.isSafeInteger(Number(data.hardLimitCents))) {

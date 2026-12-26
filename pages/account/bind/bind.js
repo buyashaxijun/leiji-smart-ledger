@@ -82,7 +82,7 @@ function bindErrorText(err) {
     ONBOARDING_REQUIRED: '客户资料尚未完成；请先完善资料再绑定',
     BINDING_REQUIRED: '账号已有归属；请重新核实进入，变更代理需走归属申请',
     MEMBERSHIP_SYNC_REQUIRED: '账号归属记录尚未同步；请联系老板核对，不要重复绑定',
-    AGENT_MEMBER_LIMIT_REACHED: '当前代理成员额度已满，升级会员后才能继续挂载',
+    AGENT_MEMBER_LIMIT_REACHED: '该代理的客户与员工共用额度已满，请联系代理负责人处理，暂时无法绑定',
     AGENT_SUBSCRIPTION_REQUIRED: '代理套餐尚未初始化，暂时不能新增成员',
     SELECTION_INVALID: '绑定请求被服务端明确拒绝，绑定未完成；请重新核对代理码和资料',
     SELECTION_STALE: '绑定选择已变化，绑定未完成；请重新核对代理码',

@@ -229,15 +229,17 @@ async function existingOwnerBootstrap(loaded) {
   });
   const code = await currentCodeDoc(entitlement.tenantId);
   const subscription = await getDoc(C.V2_COLLECTIONS.tenantSubscriptions, entitlement.tenantId);
-  const tier = redeem.planFor(subscription && subscription.planCode || 'free');
+  const end = Number(subscription && subscription.periodEndAt);
+  const expired = end > 0 && end <= Date.now();
+  const tier = redeem.planFor(!expired && subscription && subscription.planCode || 'free') || redeem.planFor('free');
   return {
     contractRevision: '2.1-r6',
     tenantId: entitlement.tenantId,
     entitlement: { state: 'active' },
     publicCode: code && code.code || null,
-    planCode: subscription && subscription.planCode || 'free',
-    planName: tier && tier.planName || subscription && subscription.planName || '免费版',
-    memberLimit: subscription && subscription.memberLimit || 10,
+    planCode: tier.planCode,
+    planName: tier.planName,
+    memberLimit: tier.memberLimit,
     activeMemberCount: subscription && Number.isSafeInteger(subscription.activeMemberCount) ? subscription.activeMemberCount : 0,
     workBookId: 'work:' + entitlement.tenantId,
     nextIdentity: 'owner',

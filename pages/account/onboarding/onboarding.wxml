@@ -7,8 +7,10 @@
     <view class="r4-profile__note">先保存对应身份资料，再{{identity === 'owner' ? '核实开通资格' : '绑定代理'}}。联系手机不改变登录凭证。</view>
     <view wx:if="{{loading}}" class="r4-profile__note">正在读取本人资料…</view>
     <view wx:if="{{errorMessage}}" class="r4-profile__error" role="alert">{{errorMessage}}</view>
-    <button wx:if="{{errorMessage}}" class="r4-profile__back" bindtap="onReload" disabled="{{saving || loading}}">重新读取并核对</button>
-    <block wx:if="{{loaded}}">
+    <button wx:if="{{errorMessage && !continuationReady}}" class="r4-profile__back" bindtap="onReload" disabled="{{saving || loading}}">重新读取并核对</button>
+    <view wx:if="{{statusMessage && !errorMessage}}" class="r4-profile__note">{{statusMessage}}</view>
+    <button wx:if="{{continuationReady}}" class="r4-profile__save" bindtap="onContinueSaved" disabled="{{continuing || saving}}" loading="{{continuing}}">继续建立身份</button>
+    <block wx:elif="{{loaded}}">
       <view class="r4-profile__card">
         <view class="r4-profile__section">个人资料</view>
         <label>个人称呼 · 必填</label>
@@ -27,7 +29,7 @@
         <view class="r4-profile__section">代理资料草稿</view>
         <label>代理名称 · 必填</label>
         <input value="{{tenantDisplayName}}" aria-label="代理名称，必填，1至50个字" data-field="tenantDisplayName" bindinput="onInput" maxlength="100" placeholder="1—50 个字" disabled="{{saving}}" />
-        <view class="r4-profile__note">草稿不代表已开通代理，仍需经授权渠道取得开通码。</view>
+        <view class="r4-profile__note">完成开通后进入账面，代理码可在用户页查看。</view>
       </view>
       <button class="r4-profile__save" bindtap="onSave" disabled="{{saving || conflict || !loaded}}" loading="{{saving}}">{{saving ? '核实并保存中…' : '保存并继续'}}</button>
     </block>

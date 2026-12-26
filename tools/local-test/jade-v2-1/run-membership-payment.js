@@ -12,6 +12,9 @@ const paymentService = require(path.join(h.ROOT, 'cloudfunctions/paymentService'
 const paymentCallback = require(path.join(h.ROOT, 'cloudfunctions/paymentCallback'));
 const membership = paymentService._test.membership;
 
+// 仅替身，SDK、HTTP、云数据库均由当前测试进程注入。
+t.CONFIG.environmentId = t.WX.ENV = 'cloud1-d0g54l5o1508c879f';
+t.CONFIG.appId = t.WX.APPID = 'wx18411c8100c8cf95';
 let pass = 0;
 let fail = 0;
 let queryStatus = 1;
@@ -34,6 +37,7 @@ function configurePayment() {
   process.env.WX_APP_SECRET = 'payment-test-app-secret';
   process.env.VIRTUAL_PAY_OFFER_ID = 'offer-test-001';
   process.env.VIRTUAL_PAY_APP_KEY = 'virtual-pay-app-key';
+  process.env.VIRTUAL_PAY_NOTIFY_SOURCE = 'mock_push';
   process.env.VIRTUAL_PAY_ENV = '0';
   process.env.VIRTUAL_PAY_QUERY_ENABLED = '1';
   process.env.VIRTUAL_PAY_PRODUCT_PREMIUM = 'product_premium_30d';
@@ -159,17 +163,60 @@ async function notifyOrder(orderId, options) {
   queryStatus = opt.queryStatus === undefined ? 2 : opt.queryStatus;
   queryFee = opt.queryFee === undefined ? order.amountCents : opt.queryFee;
   queryOrderId = opt.queryOrderId === undefined ? order.outTradeNo : opt.queryOrderId;
-  return await paymentCallback.main({
+  const original = h.cloud.getWXContext();
+  if (!opt.client) t.setWX({...original,OPENID:'',SOURCE:'mock_push'});
+  try { return await paymentCallback.main({
     MsgType: 'event',
     Event: 'xpay_goods_deliver_notify',
     OpenId: order.payerOpenId,
     OutTradeNo: order.outTradeNo,
     WeChatPayInfo: { MchOrderNo: 'wx-order-' + order._id },
     GoodsInfo: { ProductId: opt.productId || order.productId, Quantity: opt.quantity === undefined ? 1 : opt.quantity },
-  });
+  }); } finally { t.setWX(original); }
 }
 
 async function run() {
+  await test('R17 cloud transport is ignored, untrusted business fields stay rejected',async()=>{
+    resetPaymentState();
+    const request={schemaVersion:2,action:'listMembershipCards',userInfo:{openId:'fake'},tcbContext:{role:'owner'}};
+    assert.equal((await paymentService.main(request)).code,'UNAUTHORIZED');
+    const owner=await ownerFixture();
+    request.sessionToken=owner.sessionToken;
+    assert.equal((await paymentService.main(request)).code,0);
+    for(const key of ['role','tenantId','accountId','amountCents','unknown'])
+      assert.equal((await paymentService.main({...request,[key]:'fake'})).code,'INVALID_PARAM');
+  });
+  await test('R17 closed and refunded orders must never reissue pay data or benefits',async()=>{
+    for(const status of ['closed','refunded','refund_pending','applied']){
+      resetPaymentState();const owner=await ownerFixture(),key=t.key();
+      const order=(await createOrder(owner,'premium',key)).data;
+      await t.db.collection('payment_orders').doc(order.orderId).update({data:{status}});
+      assert.notEqual((await createOrder(owner,'premium',key)).code,0);
+      assert.equal((await notifyOrder(order.orderId)).ErrCode,1);
+      const reply=await paymentService.main({schemaVersion:2,action:'queryMembershipOrder',
+        sessionToken:owner.sessionToken,orderId:order.orderId});
+      if(['closed','refunded'].includes(status))assert.equal(reply.data.status,status);
+      else assert.notEqual(reply.code,0);
+      assert.equal(t.rows('tenant_subscriptions')[0].planCode,'free');
+    }
+  });
+  await test('R17 test rejects live, client callbacks and unsigned HTTP',async()=>{
+    const original=t.WX.ENV;
+    try {
+      t.CONFIG.environmentId=t.WX.ENV='test-d6go69838dda39cd3';
+      resetPaymentState();const owner=await ownerFixture();
+      assert.equal((await createOrder(owner,'premium')).code,'PAYMENT_NOT_ENABLED');
+      assert.equal(t.rows('payment_orders').length,0);
+      process.env.VIRTUAL_PAY_ENV='1';
+      const created=await createOrder(owner,'premium');assert.equal(created.code,0);
+      const id=created.data.orderId;
+      assert.equal((await notifyOrder(id,{client:true})).ErrMsg,'UNTRUSTED_SOURCE');
+      assert.equal((await paymentCallback.main({httpMethod:'POST',body:'unverified'})).ErrMsg,'UNTRUSTED_SOURCE');
+      process.env.VIRTUAL_PAY_ENV='0';assert.equal((await notifyOrder(id)).ErrCode,1);
+      assert.equal(t.rows('tenant_subscriptions')[0].planCode,'free');
+      process.env.VIRTUAL_PAY_ENV='1';assert.equal((await notifyOrder(id)).ErrCode,0);
+    } finally { t.CONFIG.environmentId=t.WX.ENV=original;resetPaymentState(); }
+  });
   await test('R7-PAY-01 ordering uses server catalog and two official HMAC signatures', async function () {
     resetPaymentState();
     const owner = await ownerFixture();
@@ -428,7 +475,7 @@ async function run() {
       assert.equal((await query()).data.status,'pending');
     }
     queryStatus = 2;
-    for (const extra of [{paid_fee:1},{order_type:1},{wx_order_id:''}]) {
+    for (const extra of [{paid_fee:1},{order_type:1},{order_type:false},{wx_order_id:''},{status:null},{status:''},{status:false}]) {
       const http = async options => {
         const response = await mockHttp(options);
         const parsed = JSON.parse(response.body);
@@ -438,7 +485,7 @@ async function run() {
       paymentService._test.virtualPay.setHttpClient(http);
       paymentCallback._test.virtualQuery.setHttpClient(http);
       try {
-        assert.equal((await query()).code,'PAYMENT_MISMATCH');
+        assert.equal((await query()).code,'status' in extra?'PAYMENT_QUERY_FAILED':'PAYMENT_MISMATCH');
         assert.equal((await notifyOrder(order.orderId)).ErrCode,1);
       } finally {
         paymentService._test.virtualPay.setHttpClient(mockHttp);

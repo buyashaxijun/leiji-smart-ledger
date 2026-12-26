@@ -166,6 +166,19 @@ async function run() {
     }
   });
 
+  await test('R17 existing paid owner expiry boundaries match plan status without mutation', async () => {
+    const {base,first}=await bootstrapOwner('defer');
+    const ref=t.db.collection('tenant_subscriptions').doc(first.data.tenantId);
+    for (const end of [Date.now()+60000,Date.now(),Date.now()-1]) {
+      await ref.update({data:{planCode:'supreme',periodEndAt:end,memberLimit:1000}});
+      const res=await activation.main({schemaVersion:2,action:'bootstrapOwner',contextToken:base.context.contextToken,clientRequestId:t.key()});
+      assert.strictEqual(res.code,0);
+      assert.strictEqual(res.data.planCode,end>Date.now()?'supreme':'free');
+      assert.strictEqual(res.data.memberLimit,end>Date.now()?1000:10);
+      assert.strictEqual((await ref.get()).data.planCode,'supreme');
+    }
+  });
+
   await test('R6 owner fill uses profile name and planStatus returns authoritative usage', async () => {
     const { base, first } = await bootstrapOwner('fill');
     assert.strictEqual(t.rows('tenant_settings')[0].tenantDisplayName, '自动码代理');

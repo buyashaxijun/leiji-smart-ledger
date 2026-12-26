@@ -19,6 +19,11 @@ Page({
     });
     return this.refreshStatus();
   },
+  enterLedger(url) {
+    nav.redirectEntry(this, url, detail => this.setData({
+      loading: false, setupError: '账面未打开，请重试（' + detail + '）'
+    }));
+  },
   async autoSetup() {
     const generation = session.capture().generation;
     const initial = session.authState();
@@ -40,7 +45,7 @@ Page({
       }
       const a = session.authState();
       if (a.routeState === 'ready' && a.role === 'admin' && a.contextToken) {
-        wx.redirectTo({ url: nav.landingUrl(a.role) });
+        this.enterLedger(nav.landingUrl(a.role));
         return;
       }
       if (a.nextIdentity !== 'owner' || a.routeState !== 'needsActivation' || !a.contextToken) throw new Error('老板身份尚未就绪，请返回重新选择');
@@ -56,7 +61,7 @@ Page({
       if (current.routeState !== 'ready' || current.role !== 'admin' || !current.contextToken) {
         throw new Error('老板身份尚未就绪，请重试');
       }
-      wx.redirectTo({ url });
+      this.enterLedger(url);
     } catch (e) {
       const current = session.authState();
       const sameSwitch = !this._unloaded && switchAccountId &&
@@ -68,6 +73,10 @@ Page({
       } else if ((ticket ? session.alive(this, ticket) : sameEntry()) || sameSwitch) {
         this.setData({ loading: false, setupError: e.message || '代理初始化失败，请重试' });
       }
+    } finally {
+      if (!this._unloaded && !this._navigated && this.data.loading) {
+        this.setData({ loading: false, setupLoginRequired: true, setupError: '登录状态已变化，请重新进入' });
+      }
     }
   },
   onRetrySetup() {
@@ -76,7 +85,7 @@ Page({
     return this.autoSetup();
   },
   onShow() { this.setData({ nightClass: session.themeOf() ? 'jade--night' : '' }); },
-  onUnload() { this._unloaded = true; this._activationCode = ''; this._pending = null; if (this._unwatch) this._unwatch(); },
+  onUnload() { this._unloaded = true; nav.cancelEntryRedirect(this); this._activationCode = ''; this._pending = null; if (this._unwatch) this._unwatch(); },
   busy() { return this.data.loading || this.data.submitting || this.data.paySubmitting; },
   paymentError(e) {
     if (e && e.code === 'PAYMENT_NOT_ENABLED') return '微信支付商户尚未配置，本次没有发起扣款';

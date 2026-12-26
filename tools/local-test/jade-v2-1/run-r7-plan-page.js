@@ -183,7 +183,7 @@ test('R7-PAGE-04', '前端 success 但服务端仍 pending 时明确“确认中
   return 'pay success + server pending：不本地改会员';
 });
 
-test('R7-PAGE-05', '取消与平台未配置均失败关闭，不查单冒充成功', async function () {
+test('R7-PAGE-05', '用户取消后先核对原单，未配置不调起支付', async function () {
   reset({ platform: 'android', SDKVersion: '2.33.0', version: '8.0.50' }, {
     canIUse: true,
     paymentFailure: true,
@@ -198,8 +198,16 @@ test('R7-PAGE-05', '取消与平台未配置均失败关闭，不查单冒充成
   const cancelled = page();
   await cancelled.onLoad();
   await cancelled.onBuy({ currentTarget: { dataset: { planCode: 'premium' } } });
-  assert.equal(cancelled.data.notice, '已取消支付，未扣款');
-  assert.equal(calls.filter(function (call) { return call.name === 'paymentService' && call.data.action === 'queryMembershipOrder'; }).length, 0);
+  assert.equal(cancelled.data.pendingOrder,true);
+  assert(!cancelled.data.notice.includes('未扣款'));
+  assert(cancelled.data.notice.includes('勿重复付款'));
+  cloudHandler=async(name,event)=>event.action==='queryMembershipOrder'?{status:'applied'}:
+    {plan:{planCode:'premium',activeMemberCount:0,memberLimit:100}};
+  await cancelled.onQuery();
+  assert.equal(cancelled.data.pendingOrder,false);
+  assert.equal(cancelled.data.plan.planCode,'premium');
+  assert.equal(paymentCalls,1);
+  assert.equal(calls.filter(c=>c.data.action==='queryMembershipOrder').length,2);
 
   reset({ platform: 'android', SDKVersion: '2.33.0', version: '8.0.50' }, {
     canIUse: true,
@@ -216,7 +224,7 @@ test('R7-PAGE-05', '取消与平台未配置均失败关闭，不查单冒充成
   await disabled.onBuy({ currentTarget: { dataset: { planCode: 'premium' } } });
   assert.equal(disabled.data.notice, '会员支付尚未完成平台配置');
   assert.equal(paymentCalls, 0);
-  return '取消不查单；PAYMENT_NOT_ENABLED 不拉起支付';
+  return '取消保留订单并查单，PAYMENT_NOT_ENABLED 不拉起支付';
 });
 
 test('R10-PAGE-06', '断网后重进只查原单，不再拉起付款', async function () {
@@ -329,6 +337,32 @@ test('R12-NAME', '代理码和会员页按档位显示现名，兼容旧云函�
   }
 });
 
+test('R17-END','本地原单确认已关闭或已退款后解除等待，不拉起支付',async()=>{
+ for(const status of ['closed','refunded']){
+   reset({platform:'android',SDKVersion:'2.33.0',version:'8.0.50'}, {
+     canIUse:true,handler(name,event){
+       if(name==='agentCode')return {plan:{planCode:'free'}};
+       assert.equal(event.action,'queryMembershipOrder');return {status};
+     },
+   });
+   wx.setStorageSync('membership.pending.mock-page-account.mock-tenant','vpm_test');
+   const p=page();await p.onLoad();assert.equal(p.data.pendingOrder,false);
+   assert(p.data.notice.includes(status==='closed'?'已关闭':'已退款'));
+   assert.equal(paymentCalls,0);
+ }
+});
+test('R17-DATE','北京时间临期、到期和满额提示',async()=>{
+ const {displayPlan}=require('../../../utils/membership-display');
+ const now=Date.UTC(2026,0,1,16),day=86400000;
+ const plan={planCode:'premium',activeMemberCount:100,memberLimit:100,periodEndAt:now+4*day-1};
+ assert(displayPlan(plan,now).expiryNotice.includes('3 天'));
+ assert(displayPlan(plan,now).capacityNotice.includes('已满'));
+ assert(!displayPlan({...plan,periodEndAt:now+4*day},now).expiryNotice);
+ assert(displayPlan({...plan,periodEndAt:now+1},now).expiryNotice.includes('今天'));
+ const expired=displayPlan({...plan,planCode:'free',expiredPaidPlan:'premium',memberLimit:10,periodEndAt:now},now);
+ assert(expired.expiryNotice.includes('到期'));assert(expired.capacityNotice.includes('超出'));
+ assert(!displayPlan({planCode:'free',memberLimit:10,activeMemberCount:9},now).capacityNotice);
+});
 (async function main() {
   let pass = 0;
   let fail = 0;

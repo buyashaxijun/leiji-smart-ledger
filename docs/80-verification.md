@@ -1,5 +1,16 @@
 # 验证记录
 
+## 2026-12-26 R17 登录、会员与 test 验收
+
+- 基线 b8e37f9。证据目录 `output/r17-test-20261226/`，仅本地保留。12 月 23 日 R16 开通后业务上下文已就绪，页面仍停在身份选择。原入口逻辑以切换前凭据判断新身份，正常开通推进会话代次后跳转被丢弃。复现用例 R17-N01 修复前未产生跳转，修复后通过。手动跳转曾验证 R16 账面能加载，不能当作 R17 自动进入的证据。
+- 微信工具日志中 12 月 22 日 15:44:24.320 和 23 日 10:10:52.444，transwxmltojs 报 getRootFactory Not Define Env Error。没有指向具体模板行号。未关闭编译检查或过滤错误。R17 的 compile_wxml、compile_wxss 在首页、登录浮层、身份、资料、开通、账面、用户、代理码、会员、绑定、欠款提醒共 22/22 成功。12 月 26 日复核含 R17 路径的两个日志文件未再命中相同红字。编译服务异常的触发条件未定。
+- 使用 git archive 基线叠加改动在 check 运行 tools/selfcheck.ps1，Windows PowerShell 与 pwsh 均退出 0，FAIL=0 WARN=1，静态未调用接口告警仍在。run-cases、run-features、run-pages 分别通过 44、25、203 项。tools/local-test/jade-v2-1 中 run-r4-entry-pages、r5-entry、r5-pages、r6-agent-plan、membership-payment、r7-plan-page、context-refresh、account-management-pages 分别通过 22、11、17、10、28、11、25、26 项。r10-ledger、r11-fuel、r6-client-ledger-reminder、r8-complete-void、r8-order-status-idempotency、membership-sync 分别通过 6、1、11、13、10、19 项。normal-flow-12 为 180/180，test-reconcile-membership.cjs 为 17/17。均为本地数据，不能证明真实并发或交易。
+- 本地独审 review-entry.md 5971 字节、review-payment.md 13177 字节。复核换号、双击、网络重试、失败继续、卸载、到期边界、未授权、交易字段被修改、异常历史单、空状态、关闭和退款终态。只读对账试算六卡合计 199500 分。没有接触真实订单。
+- test 副本 manifest-final.json 379 项一致。cloud_fn_list 和 cloud_fn_info 返回 10 个函数 Active、Nodejs16.13、20 秒。activationService 原版本下载比对 6/6。新建函数最初处于 Creating，保留初始模板再部署。两次支付增量更新前重新下载比对。官方 cli.bat cloud functions deploy 与 download 最终回读 activationService 6、membershipReminder 3、paymentCallback 4、paymentService 5，共 18/18 同名文件长度及 SHA256 一致，排除 node_modules。见 readback、readback3、source-check.json。提醒函数副本 config.json 为空对象。四份下载包在 Node 16.13.0 入口加载通过，sax 均 1.8.1。
+- 微信工具 automation_evaluate 观察到 R17 首页。十函数无效操作探测中回调拒绝客户端、提醒 disabled 且 sent=0。会员菜单无凭证、无效凭证、伪造角色原先均为 INVALID_PARAM，补充忽略 userInfo、tcbContext 两个传输字段后，首次和最终部署均为 UNAUTHORIZED、UNAUTHORIZED、INVALID_PARAM。closed-config.json 中配置匹配 14/14、3/3、1/1，新单、查单、旧支付、提醒均关闭，无模板 ID、推送来源或实际密钥。cloud_query_msg_push 支持发货与退款事件，test 列表未见配置。
+- cloud_db_read_struct listCollections 复查 Total=15。15 份 ACL 为 ADMINONLY。曾发起 payment_orders 创建请求与设置 ADMINONLY，回读标签存在，但集合不在完整清单内。updateCollection 返回 pending，listIndexes 未返回两条索引明细。客户端对 accounts、users、ledger_entries、tenant_subscriptions 和 payment_orders 固定不存在记录的只读探测均返回 -502003。这不能证明集合存在。以 collections-final.json 和 payment-indexes-current.json 为准，未再发起创建。
+- 未在 R17 完成本人手机号登录、真机、沙箱扣款、真实签名通知、自动补单、退款回收、实际对账、真实提醒、数据库恢复或跨租户并发验收。未更改正式库、推送路由或正式版。
+
 ## 2026-12-22 R16 登录后页面未打开
 
 - 现场为 R13 test 的 pages/index/index。微信开发者工具 Console 显示 [WXML 文件编译错误] [Builder Services] getRootFactory Not Define Env Error。模拟器已持有基础会话，下一步为 chooseIdentity，页面仍在登录入口。单独编译首页、身份选择页、登录浮层、顶部导航和品牌组件的 WXML 与 WXSS 为 10/10 通过。沿用本人登录后的会话重试 redirectTo，当前页变为 pages/account/identity/identity，首次选择为真，加载和错误标记均为假。未重新授权或提交身份。

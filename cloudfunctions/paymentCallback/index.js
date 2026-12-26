@@ -79,6 +79,11 @@ async function applyMembership(order, query, notify, now) {
     const freshOrderDoc = await tx.collection('payment_orders').doc(order._id).get();
     const freshOrder = freshOrderDoc && freshOrderDoc.data;
     if (!freshOrder) throw membership.error('ORDER_NOT_FOUND');
+    if (freshOrder.deleted || !['pending', 'paid', 'applied'].includes(freshOrder.status) ||
+        freshOrder.payerOpenId !== notify.openid || freshOrder.accountId !== order.accountId ||
+        freshOrder.tenantId !== order.tenantId || freshOrder.env !== order.env ||
+        freshOrder.offerId !== order.offerId) throw membership.error('PAYMENT_MISMATCH');
+    if ((freshOrder.status === 'applied') !== !!freshOrder.appliedAt) throw membership.error('PAYMENT_MISMATCH');
     if (freshOrder.appliedAt) return;
     if (String(freshOrder.outTradeNo) !== String(query.orderId) ||
         Number(freshOrder.amountCents) !== Number(query.orderFee)) throw membership.error('PAYMENT_MISMATCH');
@@ -122,16 +127,19 @@ async function handleVirtualNotify(event) {
   if (!order || String(order.purpose || '').indexOf('membership_') !== 0) {
     return virtualFailure('ORDER_NOT_FOUND');
   }
-  if (!event.openid || event.openid !== order.payerOpenId || !event.productId ||
+  if (order.deleted || !['pending', 'paid', 'applied'].includes(order.status) ||
+      !event.openid || event.openid !== order.payerOpenId || !event.productId ||
       event.productId !== order.productId || event.quantity !== 1) return virtualFailure('PAYMENT_MISMATCH');
-  if (order.appliedAt) return virtualSuccess();
   const c = virtualConfig();
   const runtime = cloud.getWXContext();
-  if (!c.appid || !c.appSecret || !c.appKey || (c.env !== 0 && c.env !== 1) || order.env !== c.env ||
-      (runtime.APPID && runtime.APPID !== c.appid) ||
-      (c.env === 1 && runtime.ENV === 'cloud1-d0g54l5o1508c879f')) {
+  const expectedEnv = runtime.ENV === 'test-d6go69838dda39cd3' ? 1 :
+    runtime.ENV === 'cloud1-d0g54l5o1508c879f' ? 0 : null;
+  if (!c.appSecret || !c.appKey || expectedEnv === null || c.env !== expectedEnv || order.env !== c.env ||
+      c.appid !== 'wx18411c8100c8cf95' || (runtime.APPID && runtime.APPID !== c.appid)) {
     return virtualFailure('PAYMENT_NOT_CONFIGURED');
   }
+  if ((order.status === 'applied') !== !!order.appliedAt) return virtualFailure('PAYMENT_MISMATCH');
+  if (order.appliedAt) return virtualSuccess();
   let query;
   try {
     query = await virtualQuery.queryOrder({
@@ -200,8 +208,16 @@ async function handleLegacyOwnerTest(event) {
 
 exports.main = async function (event = {}) {
   try {
+    // 仅允许管理员实测确认的云端消息来源。HTTP 网关须另行验签解密。
+    const runtime = cloud.getWXContext();
+    const source = String(process.env.VIRTUAL_PAY_NOTIFY_SOURCE || '').trim();
+    if (!source || source !== runtime.SOURCE || runtime.OPENID || /client|devtools|http/i.test(source) ||
+        (event && (event.headers || event.httpMethod || event.requestContext))) {
+      return virtualFailure('UNTRUSTED_SOURCE');
+    }
     const notify = virtualEventOf(event);
     if (notify) return await handleVirtualNotify(notify);
+    if (runtime.ENV !== 'cloud1-d0g54l5o1508c879f' || process.env.PAYMENT_ENABLED !== '1') return legacyReply('disabled');
     return await handleLegacyOwnerTest(event);
   } catch (_) {
     return virtualFailure('CALLBACK_FAILED');
